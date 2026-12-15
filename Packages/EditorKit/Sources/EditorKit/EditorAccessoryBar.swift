@@ -160,6 +160,9 @@
 
             let insert = UIButton(configuration: .prominentGlass())
             insert.configuration?.title = "Insert Date"
+            for button in [cancel, insert] {
+                button.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+            }
             insert.addAction(UIAction { [weak self] _ in
                 guard let self else { return }
                 onInsert?(picker.date)

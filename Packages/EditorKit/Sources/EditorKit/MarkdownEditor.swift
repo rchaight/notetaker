@@ -1376,6 +1376,11 @@ struct EditorParseCache {
                 // that is gone, so ⌘Z must not replay them (same rule as the Mac editor).
                 textView.text = text
                 textView.undoManager?.removeAllActions()
+                // A date picker left up from the previous note must not write into this one.
+                if textView.inputView != nil {
+                    textView.inputView = nil
+                    textView.reloadInputViews()
+                }
                 context.coordinator.restyle(textView)
             } else if modeChanged {
                 context.coordinator.restyle(textView)
@@ -1454,6 +1459,9 @@ struct EditorParseCache {
                 else { return false }
                 textView.textStorage.replaceCharacters(in: edit.range, with: edit.replacement)
                 textView.selectedRange = edit.selection
+                // replaceCharacters bypasses the undo manager, so the typing history now holds
+                // ranges that point into text that has moved: drop it (as the outside swap does).
+                textView.undoManager?.removeAllActions()
                 restyle(textView)
                 return true
             }

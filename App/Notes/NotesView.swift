@@ -195,7 +195,14 @@ struct NotesView: View {
             .onDisappear { commands.publish(\.notesTabVisible, false) }
             .onChange(of: model.selectedID) { publishCommandState() }
             .onChange(of: model.lockedPlaceholder) { publishCommandState() }
-            .onChange(of: editorMode) { publishCommandState() }
+            .onChange(of: editorMode) {
+                publishCommandState()
+                #if os(iOS)
+                    if editorMode.isEditing {
+                        lastEditingMode = editorMode
+                    }
+                #endif
+            }
             .onChange(of: model.selectedIsLockable) { publishCommandState() }
             .onChange(of: languageToolConfigured) { publishCommandState() }
             .onChange(of: showInspector) { publishCommandState() }
@@ -988,19 +995,19 @@ struct NotesView: View {
         }
     }
 
-    private func inspectorPanel(onJump: @escaping (NSRange) -> Void,
-                                onOpen: @escaping (String) -> Void) -> NoteInspector {
-        NoteInspector(
-            noteId: model.selectedID ?? "",
-            noteTitle: selectedTitle,
-            noteText: model.noteText,
-            service: indexService,
-            onJump: onJump,
-            onOpen: onOpen
-        )
-    }
-
     #if os(iOS)
+        private func inspectorPanel(onJump: @escaping (NSRange) -> Void,
+                                    onOpen: @escaping (String) -> Void) -> NoteInspector {
+            NoteInspector(
+                noteId: model.selectedID ?? "",
+                noteTitle: selectedTitle,
+                noteText: model.noteText,
+                service: indexService,
+                onJump: onJump,
+                onOpen: onOpen
+            )
+        }
+
         /// Compact width: the inspector is a sheet (medium / large) instead of a 270 pt side panel.
         /// Only presented when compact (see `detail`), so iPad keeps the side panel.
         private var inspectorSheet: some View {
@@ -1034,15 +1041,27 @@ struct NotesView: View {
                     #if os(macOS)
                         editorPane
                             .frame(minWidth: 380, idealWidth: 720, maxWidth: .infinity)
+                        if showInspector {
+                            Divider()
+                            NoteInspector(
+                                noteId: model.selectedID ?? "",
+                                noteTitle: selectedTitle,
+                                noteText: model.noteText,
+                                service: indexService,
+                                onJump: { scrollTarget = $0 },
+                                onOpen: { model.select($0) }
+                            )
+                            .frame(width: 270)
+                        }
                     #else
                         editorPane
                             .frame(maxWidth: .infinity)
+                        if showInspector, !isCompact {
+                            Divider()
+                            inspectorPanel(onJump: { scrollTarget = $0 }, onOpen: { model.select($0) })
+                                .frame(width: 270)
+                        }
                     #endif
-                    if showInspector, !isCompact {
-                        Divider()
-                        inspectorPanel(onJump: { scrollTarget = $0 }, onOpen: { model.select($0) })
-                            .frame(width: 270)
-                    }
                 }
             }
             #if os(iOS)
