@@ -234,10 +234,11 @@ struct EditorFontPreferencesTests {
     }
 
     @Test func roundingThatWouldGrowStepsDown() {
-        // 24 × 17 ÷ 19 = 21.5 → 22 would display 25; 21 displays 23.
+        // 14 × 17 ÷ 19 = 12.5 → 13 would display 15; the loop steps down to 12, which displays 13.
         #expect(
-            EditorFontPreferences.relativeSize(forAbsolute: 24, systemBodySize: 19, referenceBodySize: 17) == 21
+            EditorFontPreferences.relativeSize(forAbsolute: 14, systemBodySize: 19, referenceBodySize: 17) == 12
         )
+        #expect(EditorTextScaling.effectiveSize(stored: 13, bodySize: 19, referenceBodySize: 17) == 15)
     }
 
     @Test func oldDefaultResetBeforeConversionOnAVeryOldInstall() {

@@ -195,7 +195,7 @@ Add to `EditorFontPreferencesTests.swift` (reuse its `DictionaryStore`):
 | `textSizeMigrationConvertsAChosenSizeBelowTheStandardTextSize` | `readingFontSize` 18.0, `systemBodySize: 15` → 20.0, displayed as 18 |
 | `textSizeMigrationNeverEnlargesASmallSize` | `readingFontSize` 11.0, `systemBodySize: 23` → 8.0, displayed as 11 |
 | `convertedSizesNeverDisplayLarger` | stored 11…28 × bodies 14…53: displayed ≤ stored and ≥ stored − 3 |
-| `roundingThatWouldGrowStepsDown` | `relativeSize(forAbsolute: 24, systemBodySize: 19, referenceBodySize: 17)` == 21 (22 would display 25) |
+| `roundingThatWouldGrowStepsDown` | `relativeSize(forAbsolute: 14, systemBodySize: 19, referenceBodySize: 17)` == 12 (rounding gives 13, which displays 15) |
 | `oldDefaultResetBeforeConversionOnAVeryOldInstall` | no system-sizes flag, sizes 16/18/18 at 19/17 → 17/16/16, flag set |
 | `textSizeMigrationConvertsLiveBeforeTheLegacyCopy` | empty store but `editorFontSize` 19.0, `19 / 17` → Live, Source and Reading all 17.0 |
 | `textSizeMigrationLeavesAFreshInstallAtTheReference` | empty store → Live resolves to `defaultSize`, flag set |
