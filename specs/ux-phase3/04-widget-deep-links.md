@@ -1,8 +1,9 @@
 # 04 — Deep links (one route table) + widget links + widget check-off
 
-> **Re-verified 2026-12-14 at `990f0f0`.** `Widgets/`, `Shared/`, `project.yml`, `TodoView.swift`, `NotetakerApp.swift` and `Packages/AppIntentsKit` did not change since `c7aa738`. Two numbers were wrong and are fixed: the widget lists `prefix(4)` at `TodayTasksWidget.swift:74` (not `:76`), and the app's `info.properties` block is `project.yml:104-132` (not `:88-120`). **Numbers are pre-Track A**: A1 gives `NotetakerWidgets` a `dependencies:` list (`DesignKit`, `TaskEngine`) and recolours the widget's circle (`:78`); A4 edits `VaultIndexService.deleteTask`; A4 and A6 each add an argument to `AppShell.todoTab`.
+> **Re-baselined 2026-12-15 on `ui/program` @ `efb9477` (Track A merged).** `Shared/`, `Packages/AppIntentsKit`, `App/Info.plist`, the entitlements files, MarkdownKit's `TaskLineToggler`, TaskEngine's `Recurrence.swift` and VaultKit were not touched by Track A. Changed and re-read: `Widgets/TodayTasksWidget.swift` (A1: `import DesignKit`, circle colour; +1 line), `project.yml` (A1: the widget's `dependencies:` list, DesignKit on the app; +5 lines), `App/NotetakerApp.swift` (A4/A6: `undoCenter`, `commands`), `App/Shell/AppShell.swift` (A3's lock restructure, A4, A6), `App/Todo/TodoView.swift` (A2/A4/A6), `VaultIndexService.swift` (A4: +26 lines below `deleteTask`). `~:n` numbers are hints (spec 01 and 03-app edit `AppShell` and `TodoView` before this spec runs); the symbol is the reference. Changes: `06-amendments.md` §15.1. **§E's handling of a link that arrives while the app is locked changed** because A3's lock screen now replaces the shell; it is written below as the recommended resolution and is conflict **C1** in 06 §15.3 — confirm with the orchestrator before building §E.
+> Branch `ui/b04-deep-links` from `ui/program` (after 01 and 03-app merged), PR into `ui/program`, PROGRESS row **262** (`00-overview.md`).
 > **Amended 2026-12-14** by `06-amendments.md` §1, §2, §3 (a deep link beats the launch tab), §12 (route table for widgets and notifications; path-style URLs; `capture`), §13 (interactive check-off is a goal; Lock Screen families move to Track C3).
-> **Found while re-baselining:** (1) the builder cannot run `xcodegen`, so `App/Info.plist` is edited by hand to what xcodegen will generate, and Robert confirms with `xcodegen generate && git diff --exit-code App/Info.plist`; (2) on macOS a URL sent to a `WindowGroup` app opens a **new window** unless a view claims the event, so §E adds `handlesExternalEvents`; (3) `HeadlessVaultWriter.vaultRoot()` returns nil on iOS (`UbiquityContainer.wellKnownDocumentsURL` is macOS-only, `UbiquityContainer.swift:13-27`), so it cannot back the widget's check-off; this spec resolves the root with `UbiquityContainer.documentsURL()` instead. (The same nil means Siri's "Add Task" cannot reach the vault on iPhone today; that is Track C's to fix and is reported to Robert, not changed here.)
+> **Found while re-baselining:** (1) the builder cannot run `xcodegen`, so `App/Info.plist` is edited by hand to what xcodegen will generate, and Robert confirms with `xcodegen generate && git diff --exit-code App/Info.plist`; (2) on macOS a URL sent to a `WindowGroup` app opens a **new window** unless a view claims the event, so §E adds `handlesExternalEvents`; (3) `HeadlessVaultWriter.vaultRoot()` returns nil on iOS (`UbiquityContainer.wellKnownDocumentsURL` is macOS-only, `UbiquityContainer.swift:13-27`), so it cannot back the widget's check-off; this spec resolves the root with `UbiquityContainer.documentsURL()` instead. (The same nil means Siri's "Add Task" cannot reach the vault on iPhone today. A fix exists as open PR #8, `ui/a0-fix-headless-vault-root`, PROGRESS row 248; it is **not** in `ui/program` at `efb9477`, this spec does not depend on it, and `HeadlessVaultWriter.swift` / `UbiquityContainer.swift` stay untouched here so the two cannot conflict.)
 
 ## Goal
 
@@ -10,13 +11,15 @@ One `notetaker://` route table that the widget uses now and notifications use la
 
 ## Verified findings
 
-- No URL scheme and no `onOpenURL` anywhere (`grep -rn "onOpenURL\|CFBundleURLTypes\|widgetURL\|handlesExternalEvents" App Widgets Shared project.yml` is empty). `App/Info.plist` is **generated** by xcodegen from `project.yml`'s `info.properties` (`project.yml:104-132`) and is tracked in git, so both files change together. xcodegen writes the plist's keys in alphabetical order.
-- Widget (`Widgets/TodayTasksWidget.swift`): `TaskSnapshot` with `Item` = `id`, `text`, `priority` (`:7-25`); `id` is `TaskRecord.id` = `"<noteId>#<line>"` (`IndexKit/Records.swift:55`); `TaskRecord.rawLine` (`:59`) is the exact source line. Families `.systemSmall, .systemMedium` (`:105`); the view lists up to 4 items (`:74`); "All clear ✨" (`:87`). The snapshot is written by `VaultIndexService.publishWidgetSnapshot` (`VaultIndexService.swift:240-279`) on every settle through a second, private copy of the Codable shape plus an unused `payload` dictionary (`:247-264`); it holds today's bucket only, first 6 items.
-- The widget target compiles `Widgets/` + `Shared/` (`project.yml:47-68`); `Shared/AppGroup.swift` is the only shared file. Its entitlements hold the app group only (`Widgets/NotetakerWidgets-iOS.entitlements`); the app's also hold the iCloud container (`App/Notetaker-iOS.entitlements`).
+- No URL scheme and no `onOpenURL` anywhere (`grep -rn "onOpenURL\|CFBundleURLTypes\|widgetURL\|handlesExternalEvents" App Widgets Shared project.yml` is empty). `App/Info.plist` is **generated** by xcodegen from `project.yml`'s `info.properties` (`project.yml` ~`:109-137`) and is tracked in git, so both files change together. xcodegen writes the plist's keys in alphabetical order.
+- Widget (`Widgets/TodayTasksWidget.swift`, imports `DesignKit` since A1): `TaskSnapshot` with `Item` = `id`, `text`, `priority` (~`:8-26`); `id` is `TaskRecord.id` = `"<noteId>#<line>"` (`IndexKit/Records.swift:55`); `TaskRecord.rawLine` (`:59`) is the exact source line. Families `.systemSmall, .systemMedium` (~`:106`); the view lists up to 4 items (`prefix(4)`, ~`:75`); the circle is `Image(systemName: "circle")` coloured `item.priority.map { DS.Palette.priority($0).fill } ?? Color.accentColor` (~`:77-79`, A1); "All clear ✨" (~`:88`). The snapshot is written by `VaultIndexService.publishWidgetSnapshot` (`VaultIndexService.swift` ~`:240-279`, unchanged by Track A) on every settle through a second, private copy of the Codable shape plus an unused `payload` dictionary (~`:247-264`); it holds today's bucket only, first 6 items.
+- The widget target compiles `Widgets/` + `Shared/` (`project.yml` ~`:48-72`) and, since A1, has `dependencies:` `- package: DesignKit`, `- package: TaskEngine` (~`:54-56`); `Shared/AppGroup.swift` is the only shared file. Its entitlements hold the app group only (`Widgets/NotetakerWidgets-iOS.entitlements`); the app's also hold the iCloud container (`App/Notetaker-iOS.entitlements`).
 - `AppIntentsKit` is an empty stub "reserved for shared pure helpers" (`Packages/AppIntentsKit/Sources/AppIntentsKit/AppIntentsKit.swift`) with a test target and no dependencies (`Package.swift`). The app's intents (`App/Intents/NotetakerIntents.swift`: `AddTaskIntent`, `CreateNoteIntent`, `NotetakerShortcuts`) live in the app target and write through `HeadlessVaultWriter`.
-- The one completion primitive: `VaultIndexService.toggle` (`:1377-1403`) = coordinated read → `TaskLineToggler.locate(contents:anchorLine:expectedRawLine:)` (MarkdownKit, `TaskLineToggler.swift:13`; finds the anchored line or its relocated exact match, nil when drifted) → `RecurrenceEngine.completeTaskLine(_:today:calendar:)` (TaskEngine, `Recurrence.swift:151`) → `TaskLineToggler.replacingLine` (`:30`) → coordinated write → reindex. `VaultFileStore` (`VaultKit/VaultFileStore.swift:6`, `Sendable`, `readString(at:)` `:26`, `writeString(_:to:)` `:33`) owns the file I/O. `UbiquityContainer.documentsURL()` (`UbiquityContainer.swift:32`) resolves the vault root on both platforms, off the caller's executor.
-- Cold start: `AppShell` starts `indexService` in a `.task` (`AppShell.swift:144-162`) and `state` flips to `.ready` after the first scan (`VaultIndexService.swift:107-108`). `openTasks()` can be empty or stale until then, so resolving a task id at `onOpenURL` time can fail on a cold launch.
-- `TodoView` opens detail by setting `detailTaskId` (`TodoView.swift:29`, `openDetail` `:610-616`), private; it already accepts a ribbon-style `quickAddSignal` (`:12`, handler `:142-144`) that `AppShell` bumps, which is the pattern to copy. macOS opens a window: `openWindow(id: "task-detail", value:)` (`:612`, scene in `NotetakerApp.swift:68-80`).
+- The one completion primitive: `VaultIndexService.toggle` (~`:1403-1429`) = coordinated read → `TaskLineToggler.locate(contents:anchorLine:expectedRawLine:)` (MarkdownKit, `TaskLineToggler.swift:13`; finds the anchored line or its relocated exact match, nil when drifted) → `RecurrenceEngine.completeTaskLine(_:today:calendar:)` (TaskEngine, `Recurrence.swift:151`) → `TaskLineToggler.replacingLine` (`:30`) → coordinated write → reindex. `VaultFileStore` (`VaultKit/VaultFileStore.swift:6`, `Sendable`, `readString(at:)` `:26`, `writeString(_:to:)` `:33`) owns the file I/O. `UbiquityContainer.documentsURL()` (`UbiquityContainer.swift:32`) resolves the vault root on both platforms, off the caller's executor.
+- Cold start: `AppShell` starts `indexService` in a `.task` on `body`'s outer chain (`AppShell.swift` ~`:170-182`; it runs whether or not the app is locked) and `state` flips to `.ready` after the first scan (`VaultIndexService.swift:107-108`). `openTasks()` can be empty or stale until then, so resolving a task id at `onOpenURL` time can fail on a cold launch.
+- **Lock (A3).** `AppShell.body` is `ZStack { if locked { lockScreen } else { shellContent } }` (~`:88-94`) plus an outer modifier chain; `lock()` / `unlock()` are in the `extension AppShell` at the bottom (~`:533-545`); `unlock()` sets `lastUnlocked` and `locked = false` after `BiometricUnlock.authenticate`. While locked there is **no `TodoView`, no tab view and no sheet**; only `AppShell`'s own `@State` exists. The `.shell`-scope command handler already refuses to act while locked (`guard !locked || command == .closeWindow`).
+- `AppShell.show(_:thenSignal:)` (~`:268-278`) switches tab and raises the signal 120 ms later, because a tab's `.onChange(of: signal)` ignores the value the tab is first built with; when the tab is already selected it signals immediately.
+- `TodoView` (parameters after Track A: `service`, `extrasStore`, `quickAddSignal`, `undoCenter`, `commands`, `openNote`) opens detail by setting `detailTaskId` (`TodoView.swift` ~`:39`, `openDetail` ~`:752-758`), private; it already accepts a ribbon-style `quickAddSignal` (~`:16`, handler ~`:175-177`) that `AppShell` bumps, which is the pattern to copy. macOS opens a window: `openWindow(id: "task-detail", value:)` (~`:754`, scene in `NotetakerApp.swift` ~`:72-84`). `AppShell` has no `@Environment(\.openWindow)` yet.
 - The widget is built for macOS too (`supportedDestinations: [iOS, macOS]`), so `widgetURL` taps also arrive on the Mac. The Mac widget extension is sandboxed without vault access.
 - Deployment floor is iOS 26.0: `Button(intent:)` in widgets (iOS 17), `LiveActivityIntent` (iOS 17), `Link` in widgets (iOS 14), `widgetAccentable` (iOS 16) all need no `if #available`.
 
@@ -24,7 +27,7 @@ One `notetaker://` route table that the widget uses now and notifications use la
 
 ### A. URL scheme
 
-`project.yml` → `Notetaker` target → `info.properties` (after `UILaunchScreen`, `:111`):
+`project.yml` → `Notetaker` target → `info.properties` (after `UILaunchScreen`, ~`:116`):
 ```yaml
 CFBundleURLTypes:
   - CFBundleURLName: com.rchaight.notetaker
@@ -95,7 +98,7 @@ public enum TaskLineCompletion {
 ```
 Tests (`TaskLineCompletionTests.swift`, fixed Chicago calendar, `today` = 2026-12-14): `stampsPlainTask` (`- [ ] call Amber >2026-12-14` → `- [x] call Amber >2026-12-14 ✅2026-12-14`, other lines byte-identical), `recurringAdvancesAndStaysOpen` (`- [ ] water plants >2026-12-14 &every week` → still `[ ]`, no `✅`, and its `>date` is later than 2026-12-14), `relocatedLineStillCompletes` (a line inserted above; anchor now wrong, raw line exact), `driftedLineReturnsNil` (text edited), `nonCheckboxReturnsNil`, `matchesRecurrenceEngineOutput` (the completed line equals `RecurrenceEngine.completeTaskLine(raw, today:calendar:)`).
 
-**C2. Shared snapshot** (new `Shared/TaskSnapshot.swift`; the struct moves out of `Widgets/TodayTasksWidget.swift:7-25`):
+**C2. Shared snapshot** (new `Shared/TaskSnapshot.swift`; the struct moves out of `Widgets/TodayTasksWidget.swift` ~`:8-26`):
 
 ```swift
 struct TaskSnapshot: Codable {
@@ -115,7 +118,7 @@ struct TaskSnapshot: Codable {
     func removing(id: String) -> TaskSnapshot?    // item dropped, todayCount - 1 (floor 0); nil when the id is absent
 }
 ```
-`VaultIndexService.publishWidgetSnapshot` (`:240-279`) builds this type (`rawLine: $0.rawLine`), calls `save()`, then the existing `WidgetCenter` reload; its private `Item`/`Snapshot` structs and the unused `payload` go. Same JSON keys and default `JSONEncoder` date encoding as today, plus `rawLine`. The snapshot stays derived: rebuilt on every settle.
+`VaultIndexService.publishWidgetSnapshot` (~`:240-279`) builds this type (`rawLine: $0.rawLine`), calls `save()`, then the existing `WidgetCenter` reload; its private `Item`/`Snapshot` structs and the unused `payload` go. Same JSON keys and default `JSONEncoder` date encoding as today, plus `rawLine`. The snapshot stays derived: rebuilt on every settle.
 
 **C3. Shared completion + intent** (new `Shared/TaskCompletion.swift`, whole file `#if os(iOS)`):
 
@@ -152,16 +155,16 @@ struct CompleteTaskIntent: LiveActivityIntent {
 3. After a headless write: `TaskSnapshot.load()?.removing(id: taskId)?.save()`, so the widget's reload (WidgetKit reloads the timeline when a widget intent finishes) no longer shows the row. The index catches up on the app's next scan; nothing else is stored.
 4. Log one line with `Logger(subsystem: "com.rchaight.notetaker", category: "widget")`: the outcome and `Bundle.main.bundleIdentifier` (no task text). This is how the gate below is diagnosed.
 
-Why `LiveActivityIntent`: a plain `AppIntent` fired by a widget button runs in the **widget extension's** process, which has no iCloud entitlement; an intent that conforms to `LiveActivityIntent` and is compiled into both targets is run by the system in the **app's** process, launched in the background if needed. That routing is inferred from Apple's documentation, not run here, hence the gate. The file is in `Shared/`, so both targets compile it; `project.yml` adds `- package: AppIntentsKit` and `- package: VaultKit` to `NotetakerWidgets`' `dependencies:` (A1 created the list). If CI says `LiveActivityIntent` is not found under `import AppIntents`, add `import ActivityKit`; do not swap in another protocol without asking.
+Why `LiveActivityIntent`: a plain `AppIntent` fired by a widget button runs in the **widget extension's** process, which has no iCloud entitlement; an intent that conforms to `LiveActivityIntent` and is compiled into both targets is run by the system in the **app's** process, launched in the background if needed. That routing is inferred from Apple's documentation, not run here, hence the gate. The file is in `Shared/`, so both targets compile it; `project.yml` adds `- package: AppIntentsKit` and `- package: VaultKit` to `NotetakerWidgets`' existing `dependencies:` list (~`:54-56`, created by A1 with DesignKit and TaskEngine; keep both). If CI says `LiveActivityIntent` is not found under `import AppIntents`, add `import ActivityKit`; do not swap in another protocol without asking.
 
 **Device gate (Robert, iPhone, app swiped away):** tap a task's circle in the widget → within a few seconds the row leaves the widget and the note's line reads `[x] … ✅<today>` (check on the Mac). If nothing changes and Console shows `unavailable` from `com.rchaight.notetaker.widgets`, the intent ran in the extension; the fix is entitlements, not code (06 §13, Robert's decision): add `com.apple.developer.icloud-container-identifiers`, `com.apple.developer.icloud-services` (`CloudDocuments`) and `com.apple.developer.ubiquity-container-identifiers` for `iCloud.com.rchaight.notetaker` to `Widgets/NotetakerWidgets-iOS.entitlements`. The builder does not make that change.
 
 ### D. Widget (`Widgets/TodayTasksWidget.swift`)
 
-- Delete the local `TaskSnapshot` (now in `Shared/`); `import AppIntentsKit`.
+- Delete the local `TaskSnapshot` (now in `Shared/`); `import AppIntentsKit` (keep A1's `import DesignKit`; imports sorted alphabetically).
 - `TodayTasksWidgetView` root gets `.widgetURL(DeepLink.today.url)`.
 - Each row is `HStack(spacing: 6) { check; title }`:
-  - `check`: on iOS, when `item.rawLine` is non-nil, `Button(intent: CompleteTaskIntent(taskId: item.id, rawLine: rawLine)) { circle }.buttonStyle(.plain).accessibilityLabel("Complete \(item.text)")`, with the circle in a `frame(minWidth: 28, minHeight: 28).contentShape(Rectangle())` (a widget row cannot be 44 pt tall; this is the documented exception to 06 §2's hit-target rule). Otherwise (macOS, or an old snapshot) the plain circle image, `.accessibilityHidden(true)`. Keep whatever colour A1 gave the circle and add `.widgetAccentable()`.
+  - `check`: on iOS, when `item.rawLine` is non-nil, `Button(intent: CompleteTaskIntent(taskId: item.id, rawLine: rawLine)) { circle }.buttonStyle(.plain).accessibilityLabel("Complete \(item.text)")`, with the circle in a `frame(minWidth: 28, minHeight: 28).contentShape(Rectangle())` (a widget row cannot be 44 pt tall; this is the documented exception to 06 §2's hit-target rule). Otherwise (macOS, or an old snapshot) the plain circle image, `.accessibilityHidden(true)`. Keep A1's colour (`item.priority.map { DS.Palette.priority($0).fill } ?? Color.accentColor`) and add `.widgetAccentable()`.
   - `title`: in `.systemMedium`, `Link(destination: DeepLink.task(id: item.id).url) { Text(item.text)… }`; in `.systemSmall`, the plain `Text` (`Link` is unsupported there; the widget's own tap opens Today). Read the family from `@Environment(\.widgetFamily)`.
 - When `snapshot.todayCount > shown`, a last line "+N more" (`.caption2`, `.secondary`). The header `Label("Today", …)` gets `.widgetAccentable()`. "All clear ✨" becomes `Label("All clear", systemImage: "checkmark.circle")`.
 - Families stay `.systemSmall, .systemMedium`. Lock Screen accessory families and Control Center controls are Track C3 (they reuse `DeepLink` and `CompleteTaskIntent`).
@@ -177,17 +180,44 @@ Why `LiveActivityIntent`: a plain `AppIntent` fired by a widget button runs in t
 .handlesExternalEvents(preferring: ["*"], allowing: ["*"])   // the existing window takes the URL; no second vault window on the Mac
 .onChange(of: indexService.state) { if indexService.state == .ready, let link = pendingDeepLink { pendingDeepLink = nil; route(link) } }
 ```
-`NotetakerApp.swift`: add `.handlesExternalEvents(matching: [])` to the `WindowGroup("Task", id: "task-detail", …)` scene (`:68-80`) so a URL never spawns an empty Task window. One modifier; nothing else in that file.
+All three modifiers go on **`body`'s outer chain** (after the `ZStack`, next to the existing `.onChange(of: scenePhase)`), never inside `shellContent`: a URL must be received while the lock screen is showing.
+
+`NotetakerApp.swift`: add `.handlesExternalEvents(matching: [])` to the `WindowGroup("Task", id: "task-detail", …)` scene (~`:72-84`) so a URL never spawns an empty Task window. One modifier; nothing else in that file (leave the `commands:` / `undoCenter:` arguments and `.commands { NotetakerCommands(bus: commands) }` as they are).
 
 `route(_:)`:
+- **Locked (06 §15.3 C1): `if locked { pendingDeepLink = link; return }` is the first line.** Nothing is routed, no note is opened and no signal is raised while the lock screen is up.
 - `.today`: iOS `selectedTab = "today"`; macOS `selectedTab = "todo"`.
 - `.tasks`: `selectedTab = "todo"` on both.
 - `.capture`: if `indexService.state != .ready` → park in `pendingDeepLink`; else `show("todo") { quickAddSignal += 1 }` (the path ⇧⌘N takes).
 - `.note(id, line)`: if not ready → park; else if `notesModel.notesById[id] != nil` → `notesModel.openNote(id, jumpToLine: line)`, `selectedTab = "notes"`; else → `.today` (iOS) / `.tasks` (macOS).
 - `.task(id)`: if not ready → park. Else if `indexService.openTasks().contains { $0.id == id }`: iOS `show("todo") { openTaskRequest = TaskOpenRequest(id: UUID(), taskId: id) }`; macOS `openWindow(id: "task-detail", value: id)`. Else if `DeepLink.splitTaskId(id)` gives `(noteId, line)` → route as `.note(noteId, line)`. Else → `.today` / `.tasks`.
 - **Launch tab (06 §3):** `route` assigns `selectedTab` after `restoredTab()` has chosen the launch tab, so a link always wins for that launch; a parked link shows the launch tab until the index is ready, then routes. No other interaction.
-- The lock screen is untouched: routing changes state held in `AppShell` while it is locked (after Track A3 the lock screen replaces the content rather than covering it; `selectedTab`, `pendingDeepLink` and `openTaskRequest` are `AppShell` state and survive); the user unlocks and lands there.
-- iOS only, in the existing `.task` that starts the service (`:150-162`), before `await indexService.start()`:
+- **Links and the lock screen (rewritten at the re-baseline; recommended resolution of 06 §15.3 C1).** The first version routed while locked and relied on "the user unlocks and lands there". With A3 that only works for a bare tab switch: `show("todo") { openTaskRequest = … }` and `quickAddSignal += 1` would fire while no `TodoView` exists, and the `TodoView` built at unlock ignores the value it is created with, so the task detail and Quick Add would never appear. Hence the park above, and one addition to `unlock()` — the only edit this spec makes to A3's lock code:
+
+```swift
+private func unlock() async {
+    guard await BiometricUnlock.authenticate(reason: "Unlock Notetaker") else { return }
+    lastUnlocked = Date()
+    locked = false
+    deliverPendingDeepLinkAfterMount()        // spec ux-phase3/04
+}
+
+/// A link that arrived while locked is routed once the shell has mounted (same 120 ms as `show`,
+/// for the same reason). The Task is unstructured on purpose: `unlock()` can be running inside
+/// `lockScreen`'s own `.task`, which is cancelled the moment the lock screen leaves the tree, and
+/// a cancelled `Task.sleep` returns at once.
+private func deliverPendingDeepLinkAfterMount() {
+    guard let link = pendingDeepLink else { return }
+    pendingDeepLink = nil
+    Task {
+        try? await Task.sleep(for: .milliseconds(120))
+        route(link)
+    }
+}
+```
+  If the index is still not ready at that point, `route` parks the link again and the `.onChange(of: indexService.state)` above delivers it; if the index becomes ready while still locked, that handler calls `route`, which parks it again (the `locked` check comes first), so the link is never lost and never routed behind the lock. `lock()`, `lockScreen`, the `scenePhase` handler and the `.task(id: appLockEnabled)` block are not touched. `selectedTab`, `pendingDeepLink` and `openTaskRequest` are `AppShell` state and survive a lock.
+- `openTaskRequest` is consumed by `TodoView`'s `.onChange`; a `TodoView` rebuilt later (after a lock) starts with the old value and ignores it, which is the wanted behaviour (the sheet must not reopen by itself).
+- iOS only, in the existing `.task` that starts the service (~`:170-182`), before `await indexService.start()` (this `.task` is on the outer chain, so the handler is registered and works while the app is locked: a widget check-off then goes through `service.toggle` without showing anything; acceptance 3 and 06 §15.3 C3):
 
 ```swift
 #if os(iOS)
@@ -204,7 +234,7 @@ Why `LiveActivityIntent`: a plain `AppIntent` fired by a widget button runs in t
 #endif
 ```
 
-`TodoView.swift`: new `var openTaskRequest: TaskOpenRequest? = nil` + `.onChange(of: openTaskRequest) { if let r = openTaskRequest { detailTaskId = r.taskId } }` next to the `quickAddSignal` handler. `AppShell.todoTab` passes it (alongside whatever A4 and A6 added). `TaskOpenRequest` lives in `TodoView.swift`.
+`TodoView.swift`: new `var openTaskRequest: TaskOpenRequest? = nil` + `.onChange(of: openTaskRequest) { if let r = openTaskRequest { detailTaskId = r.taskId } }` next to the `quickAddSignal` handler. `AppShell.todoTab` passes it as a new labelled argument, keeping `quickAddSignal:`, `undoCenter:` (A4) and `commands:` (A6) and the trailing `openNote` closure; declare the property in `TodoView` after `commands` and before `openNote` so the trailing closure still binds. Do not touch A6's `commandTargets` / `performTaskCommand` or A4's delete code. `TaskOpenRequest` lives in `TodoView.swift`.
 
 ## Acceptance criteria
 
@@ -212,15 +242,15 @@ Why `LiveActivityIntent`: a plain `AppIntent` fired by a widget button runs in t
 2. Phone (Release): small widget tap → Today tab; medium widget task-text tap → Tasks tab with that task's detail sheet; after editing the note so the line moves (snapshot now stale), the same tap opens the note at the old line on Notes; after trashing the note, the tap lands on Today. Each case also from a **cold** launch (swipe the app away first), and with the launch tab set to Notes (the link still wins).
 3. Phone, check-off (the gate in §C3): circle tap completes the task in the file with the app killed, with the app in the background, and with the app locked; a recurring task advances its date and leaves the widget; after editing that line on the Mac so the snapshot is stale, the tap changes **nothing** (no wrong line is touched) and the row corrects itself on the next sync. The app does not come to the foreground.
 4. Mac: `open "notetaker://today"` → To-Do tab; `open "notetaker://task/Inbox.md%231"` with a matching open task → Task window; `open "notetaker://note/Inbox.md?line=1"` → Inbox on Notes at line 1; `open "notetaker://capture"` → Quick Add. **None of these opens a second vault window or an empty Task window.** The desktop widget still renders, its tap focuses the app on To-Do, and its rows have no check button.
-5. With app lock on, a widget tap shows the lock screen; after Face ID the right tab is showing.
+5. With app lock on, a widget tap shows the lock screen (no tab bar, nothing of the vault); after Face ID the link's destination is showing — for a task link that means the Tasks tab **with the task's detail sheet**, for `notetaker://capture` the Quick Add sheet — both on a warm and on a cold launch. Cancelling Face ID leaves the lock screen up and the link parked; a later successful unlock still delivers it. `git diff origin/ui/program -- App/Shell/AppShell.swift` shows no lock-code change other than the one call added to `unlock()` and the new `deliverPendingDeepLinkAfterMount()`.
 6. `grep -rn '"notetaker://' App Widgets Shared` returns nothing (every URL is built by `DeepLink`); `grep -n 'struct TaskSnapshot' -r App Widgets Shared` shows `Shared/TaskSnapshot.swift` only; `grep -n 'payload' App/Services/VaultIndexService.swift` no longer shows the dictionary in `publishWidgetSnapshot`.
 7. Accessibility (06 §2): VoiceOver on the widget reads "Complete <task>" for each circle and the task text as a link; the header and "+N more" are read; in the tinted/clear Home Screen styles the header and circles take the accent.
-8. CI green (the widget extension builds for macOS and the iOS Simulator with its new dependencies). Robert: `xcodegen generate && git diff --exit-code App/Info.plist` is clean; `verify.sh` green; `scripts/install-ios.sh --yes`.
+8. CI green on the draft PR into `ui/program` (the widget extension builds for macOS and the iOS Simulator with its new dependencies). `git diff --stat origin/ui/program -- Packages/DesignKit App/Todo/Components` is empty. Robert: `xcodegen generate && git diff --exit-code App/Info.plist` is clean; `verify.sh` green; `scripts/install-ios.sh --yes`.
 
 ## Files expected to change
 
 `project.yml` (URL types; two widget dependencies), `App/Info.plist` (by hand, the one block), `App/Shell/AppShell.swift`, `App/NotetakerApp.swift` (one modifier), `App/Todo/TodoView.swift`, `App/Services/VaultIndexService.swift` (`publishWidgetSnapshot` only), `Widgets/TodayTasksWidget.swift`, `Shared/TaskSnapshot.swift` (new), `Shared/TaskCompletion.swift` (new), `Packages/AppIntentsKit/Package.swift`, `Packages/AppIntentsKit/Sources/AppIntentsKit/{DeepLink.swift, TaskLineCompletion.swift}` (new), `Packages/AppIntentsKit/Tests/AppIntentsKitTests/{DeepLinkTests.swift, TaskLineCompletionTests.swift}` (new), `CLAUDE.md` (two lines: "Known traps": `App/Info.plist` is generated from `project.yml`; AppIntentsKit's package line: now holds `DeepLink` and `TaskLineCompletion`).
-Must NOT touch: `Shared/AppGroup.swift`, `VaultIndexService.toggle` (the service path stays as it is), `HeadlessVaultWriter.swift`, `App/Intents/NotetakerIntents.swift`, `NotesView.swift`, `TodayView.swift`, any entitlements file, `Widgets/Info.plist`.
+Must NOT touch: `Shared/AppGroup.swift`, `VaultIndexService.toggle` and `deleteTask`/`restoreDeletedTask` (the service paths stay as they are), `HeadlessVaultWriter.swift` and `UbiquityContainer.swift` (open PR #8), `Packages/DesignKit`, `App/Todo/Components/`, `AuxiliaryWindowCloser.swift`, `ShellCommands.swift`, `App/Intents/NotetakerIntents.swift`, `NotesView.swift`, `TodayView.swift`, any entitlements file, `Widgets/Info.plist`.
 
 ## Test plan
 
@@ -232,4 +262,4 @@ Lock Screen / accessory widget families, Control Center controls, a capture widg
 
 ## Builder model
 
-sonnet. Follow §E's cold-start parking literally; do not add waits or sleeps. In §C3 keep the two rules that protect the wrong line from being completed: the in-app handler matches on `rawLine`, and the headless path goes through `TaskLineCompletion.completing`.
+sonnet. Follow §E's cold-start and locked parking literally; add no waits or sleeps other than the one 120 ms delay in `deliverPendingDeepLinkAfterMount()`. In §C3 keep the two rules that protect the wrong line from being completed: the in-app handler matches on `rawLine`, and the headless path goes through `TaskLineCompletion.completing`.
