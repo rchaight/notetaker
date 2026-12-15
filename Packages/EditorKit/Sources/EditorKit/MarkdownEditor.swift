@@ -1242,6 +1242,9 @@ struct EditorParseCache {
                     let copy = NSMenuItem(
                         title: "Copy Link", action: #selector(copyURLFromMenu(_:)), keyEquivalent: ""
                     )
+                    // The menu title stays "Open Link" (the macOS wording);
+                    // the tooltip shows where it goes before it opens.
+                    open.toolTip = url.absoluteString
                     for item in [open, copy] {
                         item.target = self
                         item.representedObject = url

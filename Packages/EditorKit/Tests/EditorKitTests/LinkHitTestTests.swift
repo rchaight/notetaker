@@ -55,6 +55,16 @@ struct LinkHitTestTests {
         #expect(url(at: "custom", in: "[custom](someapp://do-something)") == nil)
     }
 
+    @Test func schemeLessWordsAreNotLinks() {
+        #expect(url(at: "README", in: "see README.md for setup") == nil)
+        #expect(url(at: "example", in: "ask example.com about it") == nil)
+        #expect(url(at: "www", in: "go to www.example.com today")?.absoluteString.hasSuffix("www.example.com") == true)
+    }
+
+    @Test func bareEmailOpensAsMailto() {
+        #expect(url(at: "someone", in: "mail someone@example.com today")?.scheme == "mailto")
+    }
+
     @Test func wwwDestinationGetsHTTPS() {
         #expect(LinkHitTest.openable("www.example.com")?.absoluteString == "https://www.example.com")
         #expect(LinkHitTest.openable("  https://example.com  ")?.absoluteString == "https://example.com")

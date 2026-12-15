@@ -66,6 +66,16 @@ public enum LinkHitTest {
         ) else { return nil }
         for match in detector.matches(in: ns as String, range: paragraph)
             where NSLocationInRange(index, match.range) {
+            // The detector also matches scheme-less text such as
+            // `README.md` (.md is a real TLD) or `example.com` in prose;
+            // in a notes app those are file names and words. Only text
+            // that is written as a link counts: a scheme, `www.`, or an
+            // email address (which the detector returns as mailto:).
+            let written = ns.substring(with: match.range).lowercased()
+            let isEmail = match.url?.scheme?.lowercased() == "mailto"
+            guard isEmail || written.hasPrefix("http://") || written.hasPrefix("https://")
+                || written.hasPrefix("www.")
+            else { return nil }
             return match.url.flatMap { openable($0.absoluteString) }
         }
         return nil
