@@ -23,9 +23,9 @@ struct NotetakerApp: App {
         // let continuous spell checking actually turn on. See
         // ProofingBootstrap for why this is a write and why it lives here.
         ProofingBootstrap.allowContinuousSpellChecking()
-        // One-time: seed the per-mode font keys (spec 04) from the legacy
-        // shared size and the old sourceModeMonospace toggle. A no-op on
-        // every later launch once sourceFontDesign is set.
+        // One-time font-size migrations (each guarded by its own flag): convert
+        // absolute sizes to text-size-relative ones, seed the per-mode keys
+        // (spec 04), reset the old fixed 16 pt default. No-ops afterwards.
         EditorFontPreferences.migrateIfNeeded(store: UserDefaults.standard)
         VaultSmoke.runIfRequested()
         #if os(macOS)

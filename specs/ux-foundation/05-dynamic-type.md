@@ -108,7 +108,7 @@ public enum EditorTextScaling {
   }
   ```
 
-  `migrateToTextSizeRelative` runs once (flag key `fontSizesRelativeToTextSizeV1`, set to `true` at the end like `systemSizesMigrationKey`) and **first**, before the two older steps, so they only write values already relative to the reference. When `systemBodySize != referenceBodySize`, every stored size of the three modes becomes `clamp(round(stored × referenceBodySize ÷ systemBodySize))`. Why: sizes used to be absolute points, and under the new model a stored size is scaled again at display time. Converting every value keeps what the user sees: an untouched launch default (19 at xLarge) becomes the reference, and a chosen size (22 at xLarge) becomes 20, which displays as 22. *Amended 2026-12-15 by Robert's decision: the first version reset only untouched defaults, so chosen sizes grew after the update.* On the Mac the two sizes are equal and nothing is written except the flag.
+  `migrateToTextSizeRelative` runs once (flag key `fontSizesRelativeToTextSizeV1`, set to `true` at the end like `systemSizesMigrationKey`) and **first**, before the two older steps, so they only write values already relative to the reference. When `systemBodySize != referenceBodySize`, every stored size of the three modes becomes the largest whole size (from `round(stored × referenceBodySize ÷ systemBodySize)` downwards, at most `maxSize`, at least 1) whose displayed size is no larger than `stored`; it may fall below `minSize`, because the display path does not clamp stored sizes and clamping would enlarge a small size at a large text size. On an install that never ran the system-sizes step, an exact 16 is the old fixed default and is reset to the reference first (and that step's flag set), so a chosen size that converts to 16 is not later mistaken for it. The flag key stays `fontSizesRelativeToTextSizeV1`: A5 never reached `main` or a device, so no install has it from the first version. Why: sizes used to be absolute points, and under the new model a stored size is scaled again at display time. Converting every value keeps what the user sees: an untouched launch default (19 at xLarge) becomes the reference, and a chosen size (22 at xLarge) becomes 20, which displays as 22. *Amended 2026-12-15 by Robert's decision: the first version reset only untouched defaults, so chosen sizes grew after the update.* On the Mac the two sizes are equal and nothing is written except the flag.
 
 ### `MarkdownTheme.swift` and `ReadingStyle.swift`
 
@@ -193,7 +193,10 @@ Add to `EditorFontPreferencesTests.swift` (reuse its `DictionaryStore`):
 | `textSizeMigrationResetsAnUntouchedLaunchDefault` | store: `sourceFontDesign` "mono", `fontSizesMigratedToSystemV1` true, all three sizes 19.0; `migrateIfNeeded(store:, systemBodySize: 19, referenceBodySize: 17)` → all three 17.0 |
 | `textSizeMigrationConvertsChosenSizesSoTheyLookTheSame` | same but `readingFontSize` 22.0 → 20.0, and `effectiveSize(stored: 20, bodySize: 19, referenceBodySize: 17) == 22` |
 | `textSizeMigrationConvertsAChosenSizeBelowTheStandardTextSize` | `readingFontSize` 18.0, `systemBodySize: 15` → 20.0, displayed as 18 |
-| `textSizeMigrationClampsConvertedSizes` | `readingFontSize` 11.0, `systemBodySize: 23` → `minSize` |
+| `textSizeMigrationNeverEnlargesASmallSize` | `readingFontSize` 11.0, `systemBodySize: 23` → 8.0, displayed as 11 |
+| `convertedSizesNeverDisplayLarger` | stored 11…28 × bodies 14…53: displayed ≤ stored and ≥ stored − 3 |
+| `roundingThatWouldGrowStepsDown` | `relativeSize(forAbsolute: 24, systemBodySize: 19, referenceBodySize: 17)` == 21 (22 would display 25) |
+| `oldDefaultResetBeforeConversionOnAVeryOldInstall` | no system-sizes flag, sizes 16/18/18 at 19/17 → 17/16/16, flag set |
 | `textSizeMigrationConvertsLiveBeforeTheLegacyCopy` | empty store but `editorFontSize` 19.0, `19 / 17` → Live, Source and Reading all 17.0 |
 | `textSizeMigrationLeavesAFreshInstallAtTheReference` | empty store → Live resolves to `defaultSize`, flag set |
 | `textSizeMigrationRunsOnce` | after the first run set `editorFontSize` 19.0 and run again with the same arguments → stays 19.0 |
