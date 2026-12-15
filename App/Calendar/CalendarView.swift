@@ -118,38 +118,40 @@ struct CalendarView: View {
         }
     #endif
 
-    private var macHeader: some View {
-        HStack(spacing: 10) {
-            Button { step(-1) } label: {
-                IconLabel(isWeek ? "Previous Week" : "Previous Day", systemImage: "chevron.left")
+    #if os(macOS)
+        private var macHeader: some View {
+            HStack(spacing: 10) {
+                Button { step(-1) } label: {
+                    IconLabel(isWeek ? "Previous Week" : "Previous Day", systemImage: "chevron.left")
+                }
+                .help(isWeek ? "Previous week" : "Previous day")
+                Button("Today") { anchor = calendar.startOfDay(for: Date()) }
+                    .help("Jump to today")
+                Button { step(1) } label: {
+                    IconLabel(isWeek ? "Next Week" : "Next Day", systemImage: "chevron.right")
+                }
+                .help(isWeek ? "Next week" : "Next day")
+                Picker("Range", selection: $rangeMode) {
+                    Text("Day").tag("day")
+                    Text("Week").tag("week")
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(width: 120)
+                Text(titleText)
+                    .font(.headline)
+                    .lineLimit(1)
+                Spacer()
+                Button("Daily Note", systemImage: "note.text") {
+                    openDailyNote(anchor)
+                }
+                .help("Open the daily note for \(DayKey.string(for: anchor, calendar: calendar))")
             }
-            .help(isWeek ? "Previous week" : "Previous day")
-            Button("Today") { anchor = calendar.startOfDay(for: Date()) }
-                .help("Jump to today")
-            Button { step(1) } label: {
-                IconLabel(isWeek ? "Next Week" : "Next Day", systemImage: "chevron.right")
-            }
-            .help(isWeek ? "Next week" : "Next day")
-            Picker("Range", selection: $rangeMode) {
-                Text("Day").tag("day")
-                Text("Week").tag("week")
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .frame(width: 120)
-            Text(titleText)
-                .font(.headline)
-                .lineLimit(1)
-            Spacer()
-            Button("Daily Note", systemImage: "note.text") {
-                openDailyNote(anchor)
-            }
-            .help("Open the daily note for \(DayKey.string(for: anchor, calendar: calendar))")
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .background(DS.Colors.surfaceHeader)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(DS.Colors.surfaceHeader)
-    }
+    #endif
 
     private var titleText: String {
         if !isWeek {

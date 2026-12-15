@@ -7,8 +7,9 @@ import SwiftUI
 struct QuickAddSheet: View {
     let service: VaultIndexService
     @Binding var isPresented: Bool
+    /// Owned by the host so the last-used destination sticks between presentations.
+    @Binding var destination: String
     @State private var text = ""
-    @State private var destination = "Inbox.md"
     #if os(iOS)
         @FocusState private var fieldFocused: Bool
     #endif

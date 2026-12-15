@@ -336,7 +336,10 @@ struct SettingsView: View {
             }
             #if os(iOS)
                 Section {
-                    Picker("Open on", selection: $launchTab) {
+                    Picker("Open on", selection: Binding(
+                        get: { AppShell.launchTabs.contains(launchTab) ? launchTab : "today" },
+                        set: { launchTab = $0 }
+                    )) {
                         Text("Notes").tag("notes")
                         Text("Tasks").tag("todo")
                         Text("Today").tag("today")

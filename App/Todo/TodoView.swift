@@ -23,6 +23,7 @@ struct TodoView: View {
     @State private var grouped: [SmartBucket: [TaskRecord]] = [:]
     @State private var subtaskProgress: [String: (done: Int, total: Int)] = [:]
     @State private var showingQuickAdd = false
+    @State private var quickAddDestination = "Inbox.md"
     /// Set by onAppear / onDisappear; the count onChange republishes it.
     @State private var isOnScreen = false
     /// Things-style calm completion: rows strike + fade for a beat before
@@ -180,7 +181,7 @@ struct TodoView: View {
                 }
         }
         .sheet(isPresented: $showingQuickAdd) {
-            QuickAddSheet(service: service, isPresented: $showingQuickAdd)
+            QuickAddSheet(service: service, isPresented: $showingQuickAdd, destination: $quickAddDestination)
         }
         .onChange(of: quickAddSignal) {
             showingQuickAdd = true
