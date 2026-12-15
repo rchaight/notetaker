@@ -312,7 +312,7 @@ grep -rn "struct TaskCard\|struct AgendaRow" App                # no output
 grep -rn "TaskRow(" App --include=*.swift | grep -v Components | wc -l    # >= 11
 grep -rn "Text(due)\|Label(due,\|Text(group.day)\|\"from \\\\(start)\"" App   # no output
 grep -rn "onTapGesture" App/Todo/MeetingsView.swift App/Projects App/Todo/TaskAlternateViews.swift App/Todo/TaskDetailView.swift   # no output
-grep -n  "onTapGesture" App/Todo/TodoView.swift | wc -l         # 2 (the macOS sidebar rows; A3 converts them)
+grep -n  "onTapGesture" App/Todo/TodoView.swift | wc -l         # 3 (the two macOS sidebar rows, which A3 converts, and a doc comment near the top)
 grep -n  "onTapGesture" App/Notes/TagsView.swift | wc -l        # 2 (project and note rows; A3)
 grep -rn "func metaLine\|func displayText" App/Todo/TodoView.swift       # no output
 grep -n  "^import" Packages/TaskEngine/Sources/TaskEngine/DueDateText.swift    # only: import Foundation

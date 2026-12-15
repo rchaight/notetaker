@@ -83,10 +83,16 @@ public extension DS {
     }
 
     static func dynamicColor(light: RGB, dark: RGB) -> Color {
+        color(dynamicPlatformColor(light: light, dark: dark))
+    }
+
+    /// Wraps a platform colour without copying it, so a cached platform
+    /// colour gives a SwiftUI colour that resolves identically.
+    static func color(_ platform: DSPlatformColor) -> Color {
         #if canImport(AppKit)
-            Color(nsColor: dynamicPlatformColor(light: light, dark: dark))
+            Color(nsColor: platform)
         #else
-            Color(uiColor: dynamicPlatformColor(light: light, dark: dark))
+            Color(uiColor: platform)
         #endif
     }
 }
