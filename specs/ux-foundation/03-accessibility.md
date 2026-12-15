@@ -109,7 +109,7 @@ Rejected: keeping the shell mounted under an opaque cover with `.accessibilityHi
 
 Other lock changes:
 
-- `@State private var locked = UserDefaults.standard.bool(forKey: "appLockEnabled")` — locked from the first frame. Keep the `.task(id: appLockEnabled)` block as it is (it handles turning the setting on mid-session).
+- `@State private var locked = UserDefaults.standard.bool(forKey: "appLockEnabled")` — locked from the first frame. Keep the `.task(id: appLockEnabled)` block for the launch lock. Amended after review: turning the setting on mid-session no longer locks at once; it sets `lastUnlocked = Date()` so the grace period starts and Settings stays open (locking there now closes the Settings window, or tears down the iOS Settings sheet, before the grace control can be set).
 - Where `locked` becomes true (the `scenePhase` branch and the `.task`), also set `showingPalette = false`.
 - The command handler at `:104-107` gains a guard: `guard !locked || command == .closeWindow else { return }`.
 - `lockScreen`: background `DS.Colors.surfaceHeader.ignoresSafeArea()` in place of the material rectangle (there is nothing behind it to blur now); icon `.font(.largeTitle).imageScale(.large)` and `.accessibilityHidden(true)`; the title `Text` gets `.accessibilityAddTraits(.isHeader)`; the outer `ZStack` gets `.accessibilityAddTraits(.isModal)`. The Unlock button and the `.task { await unlock() }` are unchanged.
@@ -333,6 +333,7 @@ Device checklist for Robert:
 - [ ] Mac, App Lock on: with a note open and the caret in the editor, let it lock, then type. After unlocking, the note has no new text. ⌘K, ⌘N and ⌘1–⌘6 do nothing while locked.
 - [ ] Mac: quit and relaunch with App Lock on. No note text is visible at any moment before Touch ID. After unlocking, the notes list fills and the last note opens.
 - [ ] Mac: with App Lock off the app behaves as before, and switching tabs still keeps the open note.
+- [ ] Mac and iPhone: turn App Lock on in Settings. Settings stays open and the grace-period control can be set; the app locks only after backgrounding past the grace period, or at the next launch.
 - [ ] VoiceOver on iPhone, Notes sidebar strip: each icon reads a short name (New Note, More, Import Document, Add Files or Folders, Refresh from iCloud, Sort Order, Collapse All Folders, Trash).
 - [ ] VoiceOver on a note: the action bar reads Proofread, Lock Note, Make Project, Link Graph, Focus Mode, Inspector; Focus Mode reads "selected" when on; format buttons read Bold, Italic and so on, with "selected" inside bold text.
 - [ ] Mac: the ribbon, the note tabs and the To-Do sidebar look as before (same sizes, same fills). A note tab still selects on click anywhere left of its ×, and × closes it.

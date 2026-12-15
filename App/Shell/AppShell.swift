@@ -31,6 +31,8 @@ struct AppShell: View {
     /// drawn before the cover appears.
     @State private var locked = UserDefaults.standard.bool(forKey: "appLockEnabled")
     @State private var lastUnlocked: Date?
+    /// Set after the first `appLockEnabled` check, so only launch locks.
+    @State private var launchLockChecked = false
     @State private var backgroundedAt: Date?
     #if os(macOS)
         @State private var calendarSnapshotPublisher = CalendarSnapshotPublisher()
@@ -121,10 +123,18 @@ struct AppShell: View {
             #endif
         }
         .task(id: appLockEnabled) {
-            // Launch lock: enabled + never unlocked this run.
+            // Launch lock: enabled + never unlocked this run. Turning App Lock
+            // on later, in Settings, counts as an unlock now: the grace period
+            // starts, and Settings stays open to set it (locking here would
+            // close the Settings window, or tear down the sheet on iOS).
             if appLockEnabled, lastUnlocked == nil {
-                lock()
+                if launchLockChecked {
+                    lastUnlocked = Date()
+                } else {
+                    lock()
+                }
             }
+            launchLockChecked = true
         }
         .sheet(isPresented: $showingPalette) {
             CommandPalette(
