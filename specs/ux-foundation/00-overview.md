@@ -97,14 +97,14 @@ Never edited by any Track A spec: `Notetaker.xcodeproj` (generated — see below
 
 Builders cannot compile, run `xcodegen`, `swift test`, `swiftformat` or `scripts/verify.sh`. The loop is:
 
-1. Branch from `main` (`ui/a<n>-<slug>`), implement the spec, commit with the `UI A<n>:` prefix. The commit also adds one PROGRESS.md row (next free number is 248; parallel branches will collide — renumber at merge, never rewrite another row's text).
-2. `git push -u origin <branch>` and open a **draft** PR (`gh pr create --draft`).
+1. Branch from `ui/program` (the integration branch, which holds these specs; `ui/a<n>-<slug>`), implement the spec, commit with the `UI A<n>:` prefix. The commit also adds one PROGRESS.md row (next free number is 248; parallel branches will collide — renumber at merge, never rewrite another row's text).
+2. `git push -u origin <branch>` and open a **draft** PR into the integration branch (`gh pr create --draft --base ui/program`).
 3. Wait for CI (`.github/workflows/ci.yml`) and read the logs with `gh run view --log-failed`:
    - `build-and-test` (macOS): `xcodegen generate`, `swift test` in **every** `Packages/*/` (so `DesignKit` needs a test target with at least one test), then the macOS and iOS Simulator app builds.
    - `format`: `swiftformat --lint .` with SwiftFormat 0.62.1 and the repo's `.swiftformat`.
    - `linux-packages`: TaskEngine, MarkdownKit, CalendarKit, ProjectKit, IndexKit, AIKit, MCPKit, RemoteServer on `swift:6.4-noble`.
 4. Fix and push until all three jobs are green. Then run the spec's **grep acceptance** list locally and paste the output into the PR description.
-5. Mark the PR ready. Robert runs `scripts/verify.sh 3 --install` and the spec's device checklist on the Mac, then merges. Nothing merges on CI alone.
+5. Mark the PR ready and report. The orchestrator runs a fresh critic on spec + diff + CI output and, on `pass`, merges the PR into `ui/program` so the next wave can branch from it. Robert runs `scripts/verify.sh 3 --install` and every merged spec's device checklist on the Mac before `ui/program` merges into `main` (at the end of Track A). Nothing reaches `main` on CI alone.
 
 `Notetaker.xcodeproj` is generated and tracked. Builders never edit it; CI regenerates it for the build. After a merge that changes `project.yml` or adds files, Robert's `verify.sh` run regenerates it and he commits the result.
 
