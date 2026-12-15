@@ -62,6 +62,22 @@ struct TaskLineRemovalTests {
         #expect(back.placement == .original)
     }
 
+    @Test func onlyLineInFileWithTrailingNewline() throws {
+        let result = try #require(TaskLineRemoval.removing("- [ ] t\n", at: 0))
+        #expect(result.contents == "")
+        let back = TaskLineRemoval.restoring(result.contents, removed: result.removed)
+        #expect(back.contents == "- [ ] t\n")
+        #expect(back.placement == .original)
+    }
+
+    @Test func onlyTaskAfterLeadingBlankLine() throws {
+        let result = try #require(TaskLineRemoval.removing("\n- [ ] t", at: 1))
+        #expect(result.contents == "")
+        let back = TaskLineRemoval.restoring(result.contents, removed: result.removed)
+        #expect(back.contents == "\n- [ ] t")
+        #expect(back.placement == .original)
+    }
+
     @Test func carriageReturnsSurvive() throws {
         let text = "a\r\n- [ ] t\r\nb\r\n"
         let result = try #require(TaskLineRemoval.removing(text, at: 1))

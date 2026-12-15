@@ -66,7 +66,15 @@ public enum TaskLineRemoval {
     public static func restoring(
         _ contents: String, removed: RemovedLines
     ) -> (contents: String, placement: Placement) {
-        var lines = contents.isEmpty ? [] : splitLines(contents)
+        // "" is either no lines or one blank line; a blank neighbour of the
+        // removed block means it was the blank line (a trailing newline or a
+        // leading empty line), so Undo restores the file byte-exact.
+        var lines: [String] = []
+        if !contents.isEmpty {
+            lines = splitLines(contents)
+        } else if removed.before == "" || removed.after == "" {
+            lines = [""]
+        }
 
         func fits(_ p: Int) -> Bool {
             guard p >= 0, p <= lines.count else { return false }
