@@ -25,8 +25,6 @@ struct TodoView: View {
     @State private var showingQuickAdd = false
     /// Set by onAppear / onDisappear; the count onChange republishes it.
     @State private var isOnScreen = false
-    @State private var quickAddText = ""
-    @State private var quickAddDestination = "Inbox.md"
     /// Things-style calm completion: rows strike + fade for a beat before
     /// the write removes them from the list.
     @State private var completingIds: Set<String> = []
@@ -43,6 +41,7 @@ struct TodoView: View {
     /// and single-click now opens task details).
     @State private var selectionMode = false
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("todoDensity") private var densityRaw = "comfortable"
     @AppStorage("showStreaks") private var showStreaks = false
 
@@ -113,15 +112,24 @@ struct TodoView: View {
         (.inbox, "Inbox", "tray"),
     ]
 
+    /// "Tasks" on the phone, where it is a tab next to Today; "To-Do" on the Mac.
+    private static let title: String = {
+        #if os(iOS)
+            "Tasks"
+        #else
+            "To-Do"
+        #endif
+    }()
+
     var body: some View {
         NavigationSplitView {
             sidebar
                 .navigationSplitViewColumnWidth(min: 170, ideal: 210, max: 300)
-                .navigationTitle("To-Do")
+                .navigationTitle(Self.title)
                 .settingsButton()
         } detail: {
             currentView
-                .navigationTitle("To-Do")
+                .navigationTitle(Self.title)
                 .toolbar {
                     ToolbarItem {
                         if showStreaks {
@@ -132,7 +140,7 @@ struct TodoView: View {
                         Button("New Task", systemImage: "square.and.pencil") {
                             showingQuickAdd = true
                         }
-                        .help("Quick Add (⇧⌘N) — e.g. \"email dean tomorrow p1 #admin\"")
+                        .help("Quick Add (⇧⌘N) — e.g. \"email dean tomorrow !p1 #admin\"")
                         Button("Agenda", systemImage: "calendar") {
                             viewModeRaw = ViewMode.agenda.rawValue
                         }
@@ -172,7 +180,7 @@ struct TodoView: View {
                 }
         }
         .sheet(isPresented: $showingQuickAdd) {
-            quickAddSheet
+            QuickAddSheet(service: service, isPresented: $showingQuickAdd)
         }
         .onChange(of: quickAddSignal) {
             showingQuickAdd = true
@@ -717,52 +725,6 @@ struct TodoView: View {
         }
     }
 
-    private var quickAddSheet: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Quick Add")
-                .font(.headline)
-            TextField("email dean tomorrow p1 #admin", text: $quickAddText)
-                .textFieldStyle(.roundedBorder)
-                .onSubmit { submitQuickAdd() }
-            Picker("Add to", selection: $quickAddDestination) {
-                Text("Inbox").tag("Inbox.md")
-                ForEach(service.projects(), id: \.id) { project in
-                    Text(project.title).tag(project.id)
-                }
-            }
-            Text("Natural dates work (tomorrow, friday, jul 20) — or tokens: >date  !p1–p4  #label  &every 3 days")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) {
-                    showingQuickAdd = false
-                    quickAddText = ""
-                }
-                Button("Add Task") { submitQuickAdd() }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(quickAddText.trimmingCharacters(in: .whitespaces).isEmpty)
-            }
-        }
-        .padding(20)
-        .sheetFrame(minWidth: 420)
-        .presentationDetents([.medium, .large])
-    }
-
-    private func submitQuickAdd() {
-        let input = quickAddText
-        let destination = quickAddDestination
-        showingQuickAdd = false
-        quickAddText = ""
-        Task {
-            if destination == "Inbox.md" {
-                await service.quickAdd(input)
-            } else {
-                _ = await service.addTask(to: destination, input: input)
-            }
-        }
-    }
-
     /// Strike + fade in place (~0.4s), then write the toggle; the reindex
     /// removes the row with a standard list animation.
     /// macOS: dedicated window (user request, Todoist-style); iOS: sheet.
@@ -776,12 +738,17 @@ struct TodoView: View {
 
     private func completeWithFade(_ task: TaskRecord) {
         guard !completingIds.contains(task.id) else { return }
-        withAnimation(.easeOut(duration: 0.15)) {
+        if reduceMotion {
             _ = completingIds.insert(task.id)
+        } else {
+            withAnimation(.easeOut(duration: 0.15)) {
+                _ = completingIds.insert(task.id)
+            }
         }
         Task {
             try? await Task.sleep(for: .milliseconds(400))
             await service.toggle(task)
+            Haptics.play(.success)
             completingIds.remove(task.id)
         }
     }
@@ -850,7 +817,12 @@ struct TodoView: View {
                 toggle: { completeWithFade($0) },
                 open: { openDetail($0) },
                 openInNote: { openNote($0.noteId, $0.line) },
-                reschedule: { task, due in Task { await service.reschedule(task, due: due) } },
+                reschedule: { task, due in
+                    Task {
+                        await service.reschedule(task, due: due)
+                        Haptics.play(.impact)
+                    }
+                },
                 delete: { deleteTasks([$0]) },
                 select: { toggleSelection($0.id) }
             )
@@ -948,8 +920,12 @@ struct TodoView: View {
     private func completeTasks(_ tasks: [TaskRecord]) {
         let pending = tasks.filter { !completingIds.contains($0.id) }
         guard !pending.isEmpty else { return }
-        withAnimation(.easeOut(duration: 0.15)) {
+        if reduceMotion {
             completingIds.formUnion(pending.map(\.id))
+        } else {
+            withAnimation(.easeOut(duration: 0.15)) {
+                completingIds.formUnion(pending.map(\.id))
+            }
         }
         selectedTaskIds.subtract(pending.map(\.id))
         Task {

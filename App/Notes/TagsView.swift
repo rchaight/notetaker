@@ -11,6 +11,8 @@ struct TagsView: View {
     let model: NotesModel
     /// Opens a note in the Notes tab (wired by AppShell).
     var openNote: (String) -> Void = { _ in }
+    /// iPhone: non-nil when Browse swapped this view in; adds a "Browse" back button.
+    var onBrowseBack: (() -> Void)?
 
     var extrasStore = TaskExtrasStore()
     @State private var tagStore = TagExtrasStore()
@@ -51,6 +53,7 @@ struct TagsView: View {
                 .navigationSplitViewColumnWidth(min: 220, ideal: 280, max: 400)
                 .navigationTitle("Tags")
                 .settingsButton()
+                .browseBackButton(onBrowseBack)
                 .toolbar {
                     ToolbarItemGroup(placement: .primaryAction) {
                         Button {

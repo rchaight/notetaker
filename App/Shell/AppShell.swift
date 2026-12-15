@@ -24,6 +24,11 @@ struct AppShell: View {
     /// Ribbon → tab signals: incrementing pops the matching sheet.
     @State private var quickAddSignal = 0
     @State private var newProjectSignal = 0
+    #if os(iOS)
+        /// Which Browse destination is showing (nil = the Browse list). Lives here, outside the
+        /// tabs, so it survives a lock like `selectedTab` does.
+        @State private var browseDestination: BrowseDestination?
+    #endif
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("appLockEnabled") private var appLockEnabled = false
     @AppStorage("appLockGrace") private var appLockGrace = 60.0
@@ -66,6 +71,11 @@ struct AppShell: View {
     /// UserDefaults hint for the tab the Mac relaunches on (spec ux-phase2/03).
     private static let selectedTabKey = "ui.selectedTab"
 
+    /// UserDefaults key for the iPhone's launch tab (Settings › General › Launch).
+    static let launchTabKey = "ui.launchTab"
+    /// The tabs the launch-tab setting may name; anything else falls back to Today.
+    static let launchTabs = ["notes", "todo", "today", "browse"]
+
     /// The tab to open on: the saved one on the Mac if it is still a visible
     /// tab (a Release build with a saved "vault" falls back), else Notes.
     /// Read when the state is created rather than in a `.task`, so the shell
@@ -76,8 +86,11 @@ struct AppShell: View {
                visibleTabs.contains(where: { $0.id == saved }) {
                 return saved
             }
+            return "notes"
+        #else
+            let saved = UserDefaults.standard.string(forKey: launchTabKey) ?? "today"
+            return launchTabs.contains(saved) ? saved : "today"
         #endif
-        return "notes"
     }
 
     var body: some View {
@@ -220,7 +233,12 @@ struct AppShell: View {
         case .newTask:
             show("todo") { quickAddSignal += 1 }
         case .newProject:
-            show("projects") { newProjectSignal += 1 }
+            #if os(iOS)
+                browseDestination = .projects
+                show("browse") { newProjectSignal += 1 }
+            #else
+                show("projects") { newProjectSignal += 1 }
+            #endif
         case .dailyNote:
             notesModel.openDailyNote()
             selectedTab = "notes"
@@ -231,11 +249,19 @@ struct AppShell: View {
             }
         case .goNotes: selectedTab = "notes"
         case .goTodo: selectedTab = "todo"
-        case .goProjects: selectedTab = "projects"
-        case .goMeetings: selectedTab = "meetings"
-        case .goCalendar: selectedTab = "calendar"
-        case .goTags: selectedTab = "tags"
-        case .goVault: selectedTab = "vault"
+        #if os(iOS)
+            case .goProjects: openBrowse(.projects)
+            case .goMeetings: openBrowse(.meetings)
+            case .goCalendar: openBrowse(.calendar)
+            case .goTags: openBrowse(.tags)
+            case .goVault: break
+        #else
+            case .goProjects: selectedTab = "projects"
+            case .goMeetings: selectedTab = "meetings"
+            case .goCalendar: selectedTab = "calendar"
+            case .goTags: selectedTab = "tags"
+            case .goVault: selectedTab = "vault"
+        #endif
         case .commandPalette: showingPalette = true
         case .closeNote:
             #if os(macOS)
@@ -305,27 +331,24 @@ struct AppShell: View {
                 }
             }
         #else
-            TabView(selection: $selectedTab) {
+            TabView(selection: tabSelection) {
                 Tab("Notes", systemImage: "note.text", value: "notes") {
                     notesTab
                 }
-                Tab("To-Do", systemImage: "checklist", value: "todo") {
+                Tab("Tasks", systemImage: "checklist", value: "todo") {
                     todoTab
                 }
-                Tab("Projects", systemImage: "calendar.day.timeline.left", value: "projects") {
-                    projectsTab
+                Tab("Today", systemImage: "sun.max", value: "today") {
+                    todayTab
                 }
-                Tab("Meetings", systemImage: "person.3", value: "meetings") {
-                    meetingsTab
+                Tab("Browse", systemImage: "square.grid.2x2", value: "browse") {
+                    browseTab
                 }
-                Tab("Calendar", systemImage: "calendar", value: "calendar") {
-                    calendarTab
-                }
-                Tab("Tags", systemImage: "number", value: "tags") {
-                    tagsTab
+                Tab("Search", systemImage: "magnifyingglass", value: "search", role: .search) {
+                    searchTab
                 }
                 // No Vault tab on iOS: it is a Debug-only container browser (still on the
-                // Mac). The phone gets six tabs in every configuration.
+                // Mac). Projects, Meetings, Tags and Calendar live under Browse.
             }
             .tabViewStyle(.sidebarAdaptable)
         #endif
@@ -339,10 +362,10 @@ struct AppShell: View {
     @ViewBuilder private var mountedViews: some View {
         switch selectedTab {
         case "todo": todoTab
-        case "projects": projectsTab
-        case "meetings": meetingsTab
+        case "projects": projectsTab()
+        case "meetings": meetingsTab()
         case "calendar": calendarTab
-        case "tags": tagsTab
+        case "tags": tagsTab()
         #if DEBUG
             case "vault": vaultTab
         #endif
@@ -350,11 +373,16 @@ struct AppShell: View {
         }
     }
 
-    private var meetingsTab: some View {
-        MeetingsView(service: indexService, extrasStore: extrasStore) { noteId, line in
-            notesModel.openNote(noteId, jumpToLine: line)
-            selectedTab = "notes"
-        }
+    private func meetingsTab(onBrowseBack: (() -> Void)? = nil) -> some View {
+        MeetingsView(
+            service: indexService,
+            extrasStore: extrasStore,
+            openNote: { noteId, line in
+                notesModel.openNote(noteId, jumpToLine: line)
+                selectedTab = "notes"
+            },
+            onBrowseBack: onBrowseBack
+        )
     }
 
     private var calendarTab: some View {
@@ -364,7 +392,7 @@ struct AppShell: View {
         })
     }
 
-    private var tagsTab: some View {
+    private func tagsTab(onBrowseBack: (() -> Void)? = nil) -> some View {
         TagsView(
             service: indexService,
             model: notesModel,
@@ -372,6 +400,7 @@ struct AppShell: View {
                 notesModel.openNote(id, jumpToLine: nil)
                 selectedTab = "notes"
             },
+            onBrowseBack: onBrowseBack,
             extrasStore: extrasStore
         )
     }
@@ -393,13 +422,80 @@ struct AppShell: View {
         }
     }
 
-    private var projectsTab: some View {
+    private func projectsTab(onBrowseBack: (() -> Void)? = nil) -> some View {
         ProjectsView(
             service: indexService,
             extrasStore: extrasStore,
-            newProjectSignal: newProjectSignal
+            newProjectSignal: newProjectSignal,
+            onBrowseBack: onBrowseBack
         )
     }
+
+    #if os(iOS)
+        /// Re-tapping Browse while inside a destination pops back to the list.
+        private var tabSelection: Binding<String> {
+            Binding(
+                get: { selectedTab },
+                set: { newValue in
+                    if newValue == "browse", selectedTab == "browse" {
+                        browseDestination = nil
+                    }
+                    selectedTab = newValue
+                }
+            )
+        }
+
+        private func openBrowse(_ destination: BrowseDestination) {
+            browseDestination = destination
+            selectedTab = "browse"
+        }
+
+        private func browseBack() {
+            browseDestination = nil
+        }
+
+        /// spec ux-phase3/03 replaces this with TodayView
+        private var todayTab: some View {
+            calendarTab
+        }
+
+        @ViewBuilder private var browseTab: some View {
+            switch browseDestination {
+            case nil, .calendar:
+                // One branch, so BrowseView keeps its identity while Calendar is pushed.
+                BrowseView(
+                    destination: $browseDestination,
+                    model: notesModel,
+                    indexService: indexService,
+                    onQuickAdd: { show("todo") { quickAddSignal += 1 } },
+                    onDailyNote: {
+                        notesModel.openDailyNote()
+                        selectedTab = "notes"
+                    },
+                    openDailyNote: { date in
+                        notesModel.openDailyNote(for: date)
+                        selectedTab = "notes"
+                    }
+                )
+            case .projects: projectsTab(onBrowseBack: browseBack)
+            case .meetings: meetingsTab(onBrowseBack: browseBack)
+            case .tags: tagsTab(onBrowseBack: browseBack)
+            }
+        }
+
+        private var searchTab: some View {
+            SearchView(
+                provider: KeywordNoteSearch(service: indexService),
+                related: SemanticNoteSearch(service: indexService),
+                relatedCoverage: { indexService.semanticCoverage() },
+                notes: notesModel.notes,
+                recents: notesModel.recents
+            ) { id in
+                notesModel.openNote(id, jumpToLine: nil)
+                selectedTab = "notes"
+            }
+        }
+    #endif
 
     #if DEBUG
         private var vaultTab: some View {

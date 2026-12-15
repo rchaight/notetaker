@@ -28,12 +28,53 @@ struct TaskDetailView: View {
     @State private var fileBullets: [String] = []
     @State private var newSubtask = ""
     @State private var extras = TaskExtrasStore.Extras()
+    /// `extras` as last loaded or saved; the dirty check compares against it.
+    @State private var loadedExtras = TaskExtrasStore.Extras()
     @State private var extrasKey: String?
     @State private var saveState: String?
     @FocusState private var titleFocused: Bool
     @Environment(\.dismiss) private var dismiss
+    #if os(iOS)
+        @State private var confirmingDiscard = false
+    #endif
 
     var body: some View {
+        #if os(iOS)
+            NavigationStack {
+                content
+                    .navigationTitle("Task")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Cancel") {
+                                if isDirty {
+                                    confirmingDiscard = true
+                                } else {
+                                    dismiss()
+                                }
+                            }
+                        }
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Save") {
+                                if let task {
+                                    saveAndExit(task)
+                                }
+                            }
+                            .disabled(task == nil || extrasStore.state == .loading)
+                        }
+                    }
+            }
+            .interactiveDismissDisabled(isDirty)
+            .confirmationDialog("Discard changes?", isPresented: $confirmingDiscard, titleVisibility: .visible) {
+                Button("Discard Changes", role: .destructive) { dismiss() }
+                Button("Keep Editing", role: .cancel) {}
+            }
+        #else
+            content
+        #endif
+    }
+
+    private var content: some View {
         Group {
             if let task {
                 VStack(spacing: 0) {
@@ -41,8 +82,10 @@ struct TaskDetailView: View {
                         form(task)
                             .padding(18)
                     }
-                    Divider()
-                    footer(task)
+                    #if os(macOS)
+                        Divider()
+                        footer(task)
+                    #endif
                 }
             } else {
                 ContentUnavailableView(
@@ -58,7 +101,33 @@ struct TaskDetailView: View {
 
     // MARK: - Loading
 
-    private func load() async {
+    /// True when saving would change something: mirrors the conditions in `saveLine`, plus the
+    /// iCloud-side extras. False before the first load.
+    private var isDirty: Bool {
+        guard let base = baseline else { return false }
+        let newTitle = titleText.trimmingCharacters(in: .whitespaces)
+        let newAssignee = assignee
+            .trimmingCharacters(in: .whitespaces)
+            .replacingOccurrences(of: "@", with: "")
+        let newKind = kindSelection == "task" ? nil : kindSelection
+        return (!newTitle.isEmpty && newTitle != base.text)
+            || dueDate.map(Self.formatISO) != base.dueDate
+            || startDate.map(Self.formatISO) != base.startDate
+            || priority != base.priority
+            || newAssignee != (base.assignee ?? "")
+            || newKind != base.kind
+            || isMilestone != labels.contains("milestone")
+            || extras != loadedExtras
+    }
+
+    /// `force` is for after our own save: the staged fields now match the file, so the form
+    /// must adopt the new baseline instead of treating the save as an outside change.
+    private func load(force: Bool = false) async {
+        // A sync or another surface bumped `tasksVersion`: keep what the user is typing. The
+        // next save still goes through `rewriteTaskLine`'s drift protection.
+        if !force, isDirty, task?.id == taskId {
+            return
+        }
         let all = service.openTasks() + service.completedTasks()
         task = all.first { $0.id == taskId } ?? service
             .tasks(inNote: taskId.components(separatedBy: "#").first ?? "")
@@ -79,6 +148,7 @@ struct TaskDetailView: View {
         if let key = task.blockId {
             extrasKey = key
             extras = await extrasStore.extras(for: key)
+            loadedExtras = extras
         }
     }
 
@@ -121,6 +191,10 @@ struct TaskDetailView: View {
                     Image(systemName: task.checked ? "checkmark.circle.fill" : "circle")
                         .font(.title2)
                         .foregroundStyle(task.checked ? Color.secondary : Color.accentColor)
+                    #if os(iOS)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                    #endif
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(task.checked ? "Reopen" : "Complete")
@@ -138,15 +212,15 @@ struct TaskDetailView: View {
                 }
                 GridRow {
                     rowLabel("Due", "calendar")
-                    datePickerRow(date: $dueDate) {}
+                    datePickerRow("Due date", date: $dueDate) {}
                 }
                 GridRow {
                     rowLabel("Start", "hourglass")
-                    datePickerRow(date: $startDate) {}
+                    datePickerRow("Start date", date: $startDate) {}
                 }
                 GridRow {
                     rowLabel("Priority", "flag")
-                    Picker("", selection: Binding(
+                    Picker("Priority", selection: Binding(
                         get: { priority ?? 0 },
                         set: { priority = $0 == 0 ? nil : $0 }
                     )) {
@@ -157,11 +231,13 @@ struct TaskDetailView: View {
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
-                    .frame(maxWidth: 260)
+                    #if os(macOS)
+                        .frame(maxWidth: 260)
+                    #endif
                 }
                 GridRow {
                     rowLabel("Kind", "bubble.left.and.bubble.right")
-                    Picker("", selection: $kindSelection) {
+                    Picker("Kind", selection: $kindSelection) {
                         Text("Task").tag("task")
                         Text("Next").tag("next")
                         Text("Discuss").tag("discuss")
@@ -181,7 +257,7 @@ struct TaskDetailView: View {
                 }
                 GridRow {
                     rowLabel("Milestone", "diamond")
-                    Toggle("", isOn: $isMilestone)
+                    Toggle("Milestone", isOn: $isMilestone)
                         .labelsHidden()
                         .toggleStyle(.switch)
                         .controlSize(.small)
@@ -318,28 +394,28 @@ struct TaskDetailView: View {
             Button("Cancel", role: .cancel) { dismiss() }
             Button("Save") { Task { await saveAll(task) } }
                 .disabled(extrasStore.state == .loading)
-            Button("Save & Exit") {
-                // Dismiss as soon as the markdown line (the source of
-                // truth) is written — a slow iCloud round-trip for the
-                // extras must never hold the window open; it finishes in
-                // the background.
-                Task {
-                    await saveLine(task)
-                    var key = extrasKey
-                    if key == nil {
-                        key = await service.ensureStableId(task)
-                    }
-                    dismiss()
-                    if let key {
-                        _ = await extrasStore.save(extras, for: key)
-                    }
-                }
-            }
-            .buttonStyle(.borderedProminent)
-            .disabled(extrasStore.state == .loading)
+            Button("Save & Exit") { saveAndExit(task) }
+                .buttonStyle(.borderedProminent)
+                .disabled(extrasStore.state == .loading)
         }
         .padding(12)
         .background(.bar)
+    }
+
+    /// Dismiss as soon as the markdown line (the source of truth) is written — a slow iCloud
+    /// round-trip for the extras must never hold the window open; it finishes in the background.
+    private func saveAndExit(_ task: TaskRecord) {
+        Task {
+            await saveLine(task)
+            var key = extrasKey
+            if key == nil {
+                key = await service.ensureStableId(task)
+            }
+            dismiss()
+            if let key {
+                _ = await extrasStore.save(extras, for: key)
+            }
+        }
     }
 
     /// ONE atomic line rewrite composing every staged field diff —
@@ -347,6 +423,11 @@ struct TaskDetailView: View {
     /// rawLine anchors.
     private func saveAll(_ task: TaskRecord) async {
         await saveLine(task)
+        // Adopt the rewritten line as the new baseline now (the reload overwrites `extras`, so
+        // restore the staged ones for the save below).
+        let stagedExtras = extras
+        await load(force: true)
+        extras = stagedExtras
         await saveExtras(task)
     }
 
@@ -401,11 +482,11 @@ struct TaskDetailView: View {
     }
 
     private func datePickerRow(
-        date: Binding<Date?>, commit: @escaping () -> Void
+        _ label: String, date: Binding<Date?>, commit: @escaping () -> Void
     ) -> some View {
         HStack {
             DatePicker(
-                "",
+                label,
                 selection: Binding(
                     get: { date.wrappedValue ?? Date() },
                     set: { date.wrappedValue = $0; commit() }
@@ -487,7 +568,11 @@ struct TaskDetailView: View {
             saveState = "Couldn't assign an id"
             return
         }
-        saveState = await extrasStore.save(extras, for: key) ? "Saved ✓" : nil
+        let saved = await extrasStore.save(extras, for: key)
+        if saved {
+            loadedExtras = extras
+        }
+        saveState = saved ? "Saved ✓" : nil
         try? await Task.sleep(for: .seconds(2))
         saveState = nil
     }
