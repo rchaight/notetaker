@@ -152,17 +152,31 @@ struct TaskRow: View {
         }
     }
 
+    /// `.list` rows sit in a selectable `List` (Mac click-select, ⌘-click) and
+    /// `.card`/`.compact` rows are draggable, so there only the title is the
+    /// button: the rest of the row keeps selecting and starting drags, as the
+    /// title-only tap target did before TaskRow.
     @ViewBuilder private var mainArea: some View {
-        if hasPrimaryAction {
-            RowButton(action: primary) { mainContent }
+        if !hasPrimaryAction {
+            mainContent(titleButton: false)
+        } else if style == .subtask || style == .completed {
+            RowButton(action: primary) { mainContent(titleButton: false) }
         } else {
-            mainContent
+            mainContent(titleButton: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
-    private var mainContent: some View {
+    private func mainContent(titleButton: Bool) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            titleText
+            if titleButton {
+                Button(action: primary) {
+                    titleText.contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            } else {
+                titleText
+            }
             if (style == .list && showsMeta) || style == .card {
                 metaLine
             }
@@ -286,7 +300,7 @@ struct TaskRow: View {
         if task.checked {
             parts.append("completed")
         }
-        if let due = task.dueDate, let spoken = DueDateText.spoken(iso: due) {
+        if let due = task.dueDate, !task.checked, let spoken = DueDateText.spoken(iso: due) {
             parts.append(spoken)
         }
         if let start = task.startDate, let spoken = DueDateText.spoken(iso: start, role: .start) {
