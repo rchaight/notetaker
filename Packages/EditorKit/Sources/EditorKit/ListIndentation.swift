@@ -279,6 +279,27 @@ public enum ListIndentation {
         return (digits.count, value)
     }
 
+    /// A code line's leading whitespace moved by `delta` columns without
+    /// touching anything past the container indent: spaces are added in front;
+    /// removal takes exactly `-delta` columns off the front or gives nil.
+    private static func shiftedCodeLead(_ line: Line, by delta: Int) -> String? {
+        let lead = (line.text as NSString).substring(to: line.ws)
+        if delta >= 0 {
+            return spaces(delta) + lead
+        }
+        var col = 0
+        var consumed = 0
+        for ch in lead {
+            if col >= -delta {
+                break
+            }
+            col = ch == "\t" ? (col / 4 + 1) * 4 : col + 1
+            consumed += 1
+        }
+        guard col == -delta else { return nil }
+        return String(lead.dropFirst(consumed))
+    }
+
     private static func spaces(_ n: Int) -> String {
         String(repeating: " ", count: max(0, n))
     }
@@ -331,35 +352,51 @@ public enum ListIndentation {
                     continue
                 }
                 for j in k ... subtreeEnd(of: k, in: lines) where !isBlank(lines[j].text) {
-                    leads[j] = spaces(lines[j].cols + delta)
+                    if j == k || (lines[j].kind != .fenced && lines[j].kind != .indentedCode) {
+                        // The item's own line, child items and prose: structure
+                        // whitespace, normalised to spaces.
+                        leads[j] = spaces(lines[j].cols + delta)
+                    } else if let shifted = shiftedCodeLead(lines[j], by: delta) {
+                        // Code: whitespace past the container is content, so the
+                        // line only gains or loses columns at the very front.
+                        leads[j] = shifted
+                    } else {
+                        return .refused
+                    }
                 }
             }
             // CommonMark: an ordered item that starts a sub-list straight
             // after a paragraph must be numbered 1, or it is read as text.
             // Restart the number where an item becomes the first child.
             let head0 = lines[head]
-            let hasChildren = lines.contains { $0.kind == .item && $0.parent == head }
             if !outdent, let newParent, let (digits, value) = orderedNumber(head0), value != 1,
                !lines.contains(where: { $0.kind == .item && $0.parent == newParent }) {
                 leads[head] = spaces(target) + "1"
                 eat[head] = digits
-            } else if outdent, head0.parent != nil, !hasChildren {
-                // The next sibling becomes the outdented item's first child.
-                var j = subtreeEnd(of: head, in: lines) + 1
-                while j < lines.count, isBlank(lines[j].text) {
-                    j += 1
-                }
-                if j < lines.count, lines[j].kind == .item, lines[j].parent == head0.parent,
-                   lines[j].cols >= target + (head0.contentCol - head0.cols),
-                   leads[j] == nil, let (digits, value) = orderedNumber(lines[j]), value != 1 {
-                    leads[j] = (lines[j].text as NSString).substring(to: lines[j].ws) + "1"
-                    eat[j] = digits
+            } else if outdent {
+                // The next sibling of an outdented item that has no children
+                // of its own becomes its first child (unless it moves too).
+                for k in top where lines[k].parent == head0.parent && lines[k].parent != nil {
+                    if lines.contains(where: { $0.kind == .item && $0.parent == k }) {
+                        continue
+                    }
+                    var j = subtreeEnd(of: k, in: lines) + 1
+                    while j < lines.count, isBlank(lines[j].text) {
+                        j += 1
+                    }
+                    if j < lines.count, lines[j].kind == .item, lines[j].parent == head0.parent,
+                       lines[j].cols >= target + (lines[k].contentCol - lines[k].cols),
+                       leads[j] == nil, let (digits, value) = orderedNumber(lines[j]), value != 1 {
+                        leads[j] = (lines[j].text as NSString).substring(to: lines[j].ws) + "1"
+                        eat[j] = digits
+                    }
                 }
             }
         } else {
             switch lines[first].kind {
             case .frontmatter:
-                if outdent {
+                // A range would be replaced by the two spaces: refuse it.
+                if outdent || selection.length > 0 {
                     return .refused
                 }
                 return .edit(EditResult(
@@ -382,6 +419,10 @@ public enum ListIndentation {
                     }
                 }
             case .plain, .blank, .item:
+                // A row of a parsed table is never bulleted or re-indented.
+                if text.contains("|"), touchesTable(text, lines: lines, touched: touched) {
+                    return .refused
+                }
                 if outdent {
                     for k in touched where lines[k].ws > 0
                         && (lines[k].kind == .plain || lines[k].kind == .blank) {
@@ -461,6 +502,15 @@ public enum ListIndentation {
             return .refused
         }
         return .edit(edit)
+    }
+
+    private static func touchesTable(_ text: String, lines: [Line], touched: [Int]) -> Bool {
+        let tables = MarkdownStyler.styleRanges(in: text).filter { $0.kind == .table }.map(\.range)
+        guard !tables.isEmpty else { return false }
+        return touched.contains { k in
+            let at = lines[k].range.location
+            return tables.contains { at >= $0.location && at < NSMaxRange($0) }
+        }
     }
 
     private static func codeBlockCount(_ text: String) -> Int {

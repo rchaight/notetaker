@@ -396,7 +396,7 @@ struct TableEditingTests {
             #expect(textView.string == "- [ ] first\n  - [ ] \n")
         }
 
-        @Test func plainProseKeepsSystemTabAndReturn() {
+        @Test func plainProseTabMakesAListItemAndReturnStaysDefault() {
             let (textView, coordinator) = editor("just prose\n")
             textView.setSelectedRange(NSRange(location: 4, length: 0))
             #expect(!coordinator.textView(textView, doCommandBy: #selector(NSResponder.insertNewline(_:))))
