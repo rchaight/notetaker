@@ -20,6 +20,7 @@
         @State private var relatedHits: [NoteSearchHit] = []
         @State private var relatedLoading = false
         @State private var didFinishKeyword = false
+        @State private var coverage: (embedded: Int, total: Int) = (0, 0)
         @AppStorage("search.includeRelated") private var includeRelated = true
         /// JSON-encoded `[String]`, same key and shape as the Notes sidebar's saved searches.
         @AppStorage("savedNoteSearches") private var savedSearchesData = "[]"
@@ -44,6 +45,7 @@
                 .navigationTitle("Search")
                 .searchable(text: $query, prompt: "Search notes")
                 .task(id: "\(query)|\(includeRelated)") { await runSearch() }
+                .onAppear { coverage = relatedCoverage() }
             }
         }
 
@@ -76,7 +78,6 @@
         }
 
         private var coverageFooter: String {
-            let coverage = relatedCoverage()
             let lead = "Finds notes by meaning, on this device. "
             if coverage.embedded == 0 {
                 return lead + "No notes are indexed for meaning yet; they are added as notes change."
@@ -162,6 +163,9 @@
         }
 
         private func runSearch() async {
+            // A new query (or a cancelled run) must not show the previous query's empty state.
+            didFinishKeyword = false
+            relatedLoading = false
             try? await Task.sleep(for: .milliseconds(250))
             if Task.isCancelled {
                 return
@@ -177,6 +181,7 @@
             didFinishKeyword = false
             relatedHits = []
             let found = await provider.search(trimmed, limit: 50)
+            coverage = relatedCoverage()
             if Task.isCancelled {
                 return
             }

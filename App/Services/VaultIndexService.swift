@@ -580,7 +580,10 @@ final class VaultIndexService {
         embeddingTasks[noteId]?.cancel()
         embeddingTasks[noteId] = Task { [weak self] in
             guard let self, await embeddings.isAvailable(), let database else { return }
-            let body = MarkdownDocument(source: contents).body
+            let document = MarkdownDocument(source: contents)
+            // Same rule as NoteIndexer: a locked note's content is ciphertext, never embed it.
+            guard document.frontmatter?.values["locked"] != "true" else { return }
+            let body = document.body
             let chunks = EmbeddingChunker.chunks(from: body)
             guard !chunks.isEmpty, !Task.isCancelled else { return }
             guard let vectors = try? await embeddings.embed(chunks), !Task.isCancelled else { return }

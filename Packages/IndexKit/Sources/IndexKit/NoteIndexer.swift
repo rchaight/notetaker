@@ -67,6 +67,10 @@ public struct NoteIndexer: Sendable {
 
         try database.queue.write { db in
             try note.save(db)
+            if isLocked {
+                // Chunk text is ciphertext or stale plaintext; never keep vectors for a locked note.
+                try db.execute(sql: "DELETE FROM noteChunk WHERE noteId = ?", arguments: [noteId])
+            }
             try TaskRecord.filter(Column("noteId") == noteId).deleteAll(db)
             try OutLinkRecord.filter(Column("noteId") == noteId).deleteAll(db)
             // (indent, taskId) stack of enclosing tasks for subtask nesting.

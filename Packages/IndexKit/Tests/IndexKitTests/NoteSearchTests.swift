@@ -78,3 +78,42 @@ struct NoteSearchTests {
         #expect(NoteSearchHit.excerpt("  \n") == nil)
     }
 }
+
+struct LockedChunkTests {
+    private func make() throws -> (IndexDatabase, NoteIndexer) {
+        let (db, _) = try IndexDatabase.open(path: nil)
+        return (db, NoteIndexer(database: db))
+    }
+
+    private let query: [Float] = [1, 0]
+
+    @Test func lockingANoteDeletesItsChunksAndExcludesIt() throws {
+        let (db, indexer) = try make()
+        try indexer.index(noteId: "n.md", contents: "# N\n\nsecret plaintext\n", modifiedAt: nil)
+        try db.replaceChunks(noteId: "n.md", chunks: [("secret plaintext", [1, 0])])
+        #expect(try db.semanticMatches(query: query).map(\.noteId) == ["n.md"])
+
+        try indexer.index(noteId: "n.md", contents: "---\nlocked: true\n---\nciphertext\n", modifiedAt: nil)
+        #expect(try db.embeddedNoteCount() == 0)
+        #expect(try db.semanticMatches(query: query).isEmpty)
+        #expect(try db.semanticSearch(query: query).isEmpty)
+    }
+
+    @Test func legacyChunksOfALockedNoteAreExcluded() throws {
+        let (db, indexer) = try make()
+        try indexer.index(noteId: "n.md", contents: "---\nlocked: true\n---\nciphertext\n", modifiedAt: nil)
+        // Simulates a database from before the fix: chunks written after the note was locked.
+        try db.replaceChunks(noteId: "n.md", chunks: [("stale plaintext", [1, 0])])
+        #expect(try db.embeddedNoteCount() == 1)
+        #expect(try db.semanticMatches(query: query).isEmpty)
+        #expect(try db.semanticSearch(query: query).isEmpty)
+    }
+
+    @Test func unlockedNoteIsStillReturned() throws {
+        let (db, indexer) = try make()
+        try indexer.index(noteId: "ok.md", contents: "# Ok\n\nvisible text\n", modifiedAt: nil)
+        try db.replaceChunks(noteId: "ok.md", chunks: [("visible text", [1, 0])])
+        #expect(try db.semanticMatches(query: query).map(\.noteId) == ["ok.md"])
+        #expect(try db.semanticSearch(query: query).map(\.noteId) == ["ok.md"])
+    }
+}
