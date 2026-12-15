@@ -1051,6 +1051,20 @@ struct NotesView: View {
                     .padding(.leading, 8)
                     .padding(.trailing, 16)
             }
+            .background { italicAlias }
+        }
+
+        /// ⇧⌘I, the pre-A6 key for Italic. A menu item has one key equivalent,
+        /// so the old one lives on an invisible button with a different key.
+        /// `.opacity(0)`, not `.hidden()`: a hidden view's shortcut is not registered.
+        /// Fallback: if ⇧⌘I does nothing on the device, delete this and its `.background`.
+        private var italicAlias: some View {
+            Button("Italic") { sendEditorCommand(.italic) }
+                .keyboardShortcut("i", modifiers: [.command, .shift])
+                .disabled(!ShellCommand.italic.isAvailable(commands))
+                .opacity(0)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
         }
 
         /// Double-clicking the title opens the Rename sheet (spec 05), the same
@@ -1306,7 +1320,7 @@ struct NotesView: View {
             isActive: selectionContext.bold, dimmed: selectionContext.inCodeBlock
         )
         formatButton(
-            "italic", "Italic (⌘⇧I)", .italic,
+            "italic", "Italic (⌘I)", .italic,
             isActive: selectionContext.italic, dimmed: selectionContext.inCodeBlock
         )
         formatButton(

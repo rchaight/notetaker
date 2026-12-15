@@ -20,6 +20,8 @@ enum ShellCommand: String, CaseIterable, Identifiable {
          zoomIn, zoomOut, actualSize, focusMode, inspector
     /// Note
     case proofread, lockNote, toggleProject, summarize, extractActions, linkGraph, moveToTrash
+    /// Task
+    case taskComplete, taskOpen, taskDueToday, taskDueTomorrow, taskDelete
     /// Go
     case goNotes, goTodo, goProjects, goMeetings, goCalendar, goTags, goVault, commandPalette
 
@@ -72,6 +74,11 @@ enum ShellCommand: String, CaseIterable, Identifiable {
         case .extractActions: "Extract Action Items"
         case .linkGraph: "Link Graph…"
         case .moveToTrash: "Move to Trash…"
+        case .taskComplete: "Complete Task"
+        case .taskOpen: "Open Task Details"
+        case .taskDueToday: "Due Today"
+        case .taskDueTomorrow: "Due Tomorrow"
+        case .taskDelete: "Delete Task"
         case .goNotes: "Notes"
         case .goTodo: "To-Do"
         case .goProjects: "Projects"
@@ -125,6 +132,11 @@ enum ShellCommand: String, CaseIterable, Identifiable {
         case .extractActions: "checklist"
         case .linkGraph: "point.3.connected.trianglepath.dotted"
         case .moveToTrash: "trash"
+        case .taskComplete: "checkmark.circle"
+        case .taskOpen: "rectangle.expand.vertical"
+        case .taskDueToday: "star"
+        case .taskDueTomorrow: "sunrise"
+        case .taskDelete: "trash"
         case .goNotes: "note.text"
         case .goTodo: "checklist"
         case .goProjects: "calendar.day.timeline.left"
@@ -152,7 +164,7 @@ enum ShellCommand: String, CaseIterable, Identifiable {
         case .refreshVault: return key("r")
         case .findInNote: return key("f")
         case .bold: return key("b")
-        case .italic: return key("i", [.command, .shift])
+        case .italic: return key("i")
         case .code: return key("c", [.command, .option])
         case .todoList: return key("t", [.command, .shift])
         case .link: return key("k", [.command, .shift])
@@ -163,6 +175,10 @@ enum ShellCommand: String, CaseIterable, Identifiable {
         case .actualSize: return key("0")
         case .inspector: return key("0", [.command, .option])
         case .proofread: return key("p", [.command, .shift])
+        case .taskComplete: return key(.return)
+        case .taskOpen: return key("o")
+        case .taskDueToday: return key("t")
+        case .taskDueTomorrow: return key("t", [.command, .option])
         case .goNotes: return key("1")
         case .goTodo: return key("2")
         case .goProjects: return key("3")
@@ -209,6 +225,8 @@ enum ShellCommand: String, CaseIterable, Identifiable {
         case openNote
         /// Needs an unlocked note open in Source or Live (not Reading).
         case editing
+        /// Needs the To-Do list on screen with a selection; `TodoView` performs it.
+        case todoSelection
     }
 
     var scope: Scope {
@@ -224,6 +242,8 @@ enum ShellCommand: String, CaseIterable, Identifiable {
              .bulletList, .numberedList, .todoList, .quote, .link, .insertTable, .insertImage, .insertRule,
              .proofread:
             .editing
+        case .taskComplete, .taskOpen, .taskDueToday, .taskDueTomorrow, .taskDelete:
+            .todoSelection
         }
     }
 
@@ -259,6 +279,9 @@ enum ShellCommand: String, CaseIterable, Identifiable {
         case .editing:
             guard bus.notesTabVisible, bus.isEditing else { return false }
             return self == .proofread ? bus.languageToolConfigured : true
+        case .todoSelection:
+            guard bus.todoTabVisible else { return false }
+            return self == .taskOpen ? bus.todoSelectionCount == 1 : bus.todoSelectionCount > 0
         }
     }
 }
@@ -283,6 +306,11 @@ final class ShellCommandBus {
     var selectedIsProject = false
     /// Drives the Show Inspector checkmark.
     var inspectorVisible = false
+    /// Published by `TodoView`: true while the To-Do tab is on screen.
+    var todoTabVisible = false
+    /// Tasks selected in the To-Do list that a Task-menu command would act on.
+    /// 0 in Board / Agenda / Matrix / Logbook and while Quick Add is open.
+    var todoSelectionCount = 0
 
     /// One-shot request; consumers key `.onChange` on `requestID` and then
     /// read `pending`.
@@ -387,6 +415,15 @@ final class ShellCommandBus {
                 item(.linkGraph)
                 Divider()
                 item(.moveToTrash)
+            }
+            CommandMenu("Task") {
+                item(.taskComplete)
+                item(.taskOpen)
+                Divider()
+                item(.taskDueToday)
+                item(.taskDueTomorrow)
+                Divider()
+                item(.taskDelete)
             }
             CommandMenu("Go") {
                 item(.goNotes)
