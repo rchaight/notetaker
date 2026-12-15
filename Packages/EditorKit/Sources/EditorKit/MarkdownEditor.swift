@@ -1215,6 +1215,62 @@ struct EditorParseCache {
                 textView.insertText(newLine, replacementRange: lineRange)
                 return true
             }
+
+            /// Right-click on a link, Source and Live alike: "Open Link" and
+            /// "Copy Link" for a web link (`LinkHitTest`), or "Open “Note”"
+            /// for a `[[wikilink]]` (what ⌘-click does), above the standard
+            /// menu. Anywhere else the standard menu is unchanged.
+            public func textView(
+                _ view: NSTextView, menu: NSMenu, for _: NSEvent, at charIndex: Int
+            ) -> NSMenu? {
+                let source = view.string
+                var items: [NSMenuItem] = []
+                if onOpenWikilink != nil, let link = WikilinkHitTest.link(at: charIndex, in: source) {
+                    let name = link.target.isEmpty ? "Link" : "“\(link.target)”"
+                    let item = NSMenuItem(
+                        title: "Open \(name)", action: #selector(openWikilinkFromMenu(_:)), keyEquivalent: ""
+                    )
+                    item.target = self
+                    item.representedObject = link
+                    items.append(item)
+                } else if let url = LinkHitTest.url(
+                    at: charIndex, in: source, styled: styledRanges(for: source)
+                ) {
+                    let open = NSMenuItem(
+                        title: "Open Link", action: #selector(openURLFromMenu(_:)), keyEquivalent: ""
+                    )
+                    let copy = NSMenuItem(
+                        title: "Copy Link", action: #selector(copyURLFromMenu(_:)), keyEquivalent: ""
+                    )
+                    for item in [open, copy] {
+                        item.target = self
+                        item.representedObject = url
+                        items.append(item)
+                    }
+                }
+                guard !items.isEmpty else { return menu }
+                for (position, item) in items.enumerated() {
+                    menu.insertItem(item, at: position)
+                }
+                menu.insertItem(.separator(), at: items.count)
+                return menu
+            }
+
+            @objc private func openWikilinkFromMenu(_ sender: NSMenuItem) {
+                guard let link = sender.representedObject as? Wikilink else { return }
+                onOpenWikilink?(link)
+            }
+
+            @objc private func openURLFromMenu(_ sender: NSMenuItem) {
+                guard let url = sender.representedObject as? URL else { return }
+                NSWorkspace.shared.open(url)
+            }
+
+            @objc private func copyURLFromMenu(_ sender: NSMenuItem) {
+                guard let url = sender.representedObject as? URL else { return }
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(url.absoluteString, forType: .string)
+            }
         }
     }
 
