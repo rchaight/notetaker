@@ -52,6 +52,7 @@ struct SettingsView: View {
     // Security
     @AppStorage("appLockEnabled") private var appLockEnabled = false
     @AppStorage("appLockGrace") private var appLockGrace = 60.0
+    @State private var appLockAuthPending = false
     // Vault
     @AppStorage(VaultRegistry.activeKey) private var activeVault = VaultRegistry.iCloudId
     @State private var showingVaultChooser = false
@@ -308,10 +309,26 @@ struct SettingsView: View {
         private func refreshSnapshotDate() {}
     #endif
 
+    /// "1.0 (322) · Dec 15, 2026": the marketing version and build number
+    /// from the bundle (`project.yml`; `scripts/install-ios.sh` stamps the
+    /// git commit count as the build), then the date this copy was built,
+    /// read from the executable. Never hard-coded, so it cannot go stale.
+    private static var versionDescription: String {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "?"
+        let build = info?["CFBundleVersion"] as? String ?? "?"
+        var text = "\(version) (\(build))"
+        if let path = Bundle.main.executableURL?.path,
+           let built = (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date {
+            text += " · " + built.formatted(date: .abbreviated, time: .omitted)
+        }
+        return text
+    }
+
     private var generalPane: some View {
         Form {
             Section("About") {
-                LabeledContent("Version", value: "0.1.0 (pre-alpha)")
+                LabeledContent("Version", value: Self.versionDescription)
             }
             Section("Notes list") {
                 Picker("Sort notes by", selection: $noteSortOrder) {
@@ -425,6 +442,38 @@ struct SettingsView: View {
         .formStyle(.grouped)
     }
 
+    /// Turning App Lock on is free; turning it off asks for the same
+    /// authentication as unlocking. On the Mac, Settings opens with ⌘, even
+    /// while the vault window is locked, and switching App Lock off there
+    /// would open the vault on the next launch or vault switch. If this
+    /// device cannot authenticate at all, off is allowed (otherwise the app
+    /// could never be unlocked or the lock removed).
+    private var appLockToggle: Binding<Bool> {
+        Binding(
+            get: { appLockEnabled },
+            set: { newValue in
+                guard !newValue else {
+                    appLockEnabled = true
+                    return
+                }
+                guard BiometricUnlock.isAvailable() else {
+                    appLockEnabled = false
+                    return
+                }
+                // One prompt at a time; the flag change also redraws the
+                // switch, so a cancelled prompt shows it on again.
+                guard !appLockAuthPending else { return }
+                appLockAuthPending = true
+                Task {
+                    if await BiometricUnlock.authenticate(reason: "Turn off App Lock") {
+                        appLockEnabled = false
+                    }
+                    appLockAuthPending = false
+                }
+            }
+        )
+    }
+
     /// One row of the Fonts section: a design picker, a size stepper, and a
     /// reset that restores `resetDesign` (Monospaced for Source, System for
     /// Live/Reading — the same defaults `migrateIfNeeded` seeds) + the
@@ -443,7 +492,10 @@ struct SettingsView: View {
                 Stepper(
                     "Size: \(Int(size.wrappedValue)) pt",
                     value: size,
-                    in: Double(EditorFontPreferences.minSize) ... Double(EditorFontPreferences.maxSize),
+                    // A converted size below minSize stays reachable: + steps up from it, and
+                    // − never jumps it up to minSize.
+                    in: min(Double(EditorFontPreferences.minSize), size.wrappedValue)
+                        ... Double(EditorFontPreferences.maxSize),
                     step: 1
                 )
                 Button("Reset") {
@@ -482,7 +534,7 @@ struct SettingsView: View {
     private var securityPane: some View {
         Form {
             Section("App lock") {
-                Toggle("Require unlock (Touch ID / password)", isOn: $appLockEnabled)
+                Toggle("Require unlock (Touch ID / password)", isOn: appLockToggle)
                 if appLockEnabled {
                     Picker("Require again after", selection: $appLockGrace) {
                         Text("Immediately").tag(0.0)

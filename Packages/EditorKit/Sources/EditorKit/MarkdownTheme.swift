@@ -284,7 +284,7 @@ public struct MarkdownTheme: @unchecked Sendable {
             ]
         case .mention:
             [
-                .foregroundColor: DS.Hue.indigo.platformChipText,
+                .foregroundColor: Self.mentionColor,
                 .font: designedFont(size: baseFontSize * 0.88, bold: true),
             ]
         case let .kindToken(kind):
@@ -297,13 +297,16 @@ public struct MarkdownTheme: @unchecked Sendable {
         }
     }
 
-    /// Per-tag colors matching the To-Do tab's label chips EXACTLY: same
-    /// palette order, same unicode-scalar fold, and the same "labelColors"
-    /// override store — pick a chip color anywhere, it applies everywhere.
     /// The chip fragment sizes pills from these metrics so the pill hugs
     /// the glyphs evenly instead of filling the line box.
     public var tagChipFont: PlatformFont {
         designedFont(size: baseFontSize * 0.88, bold: true)
+    }
+
+    /// `@mention` text and pill: DesignKit's indigo, as Reading mode and
+    /// the task chips use it.
+    static var mentionColor: PlatformColor {
+        DS.Hue.indigo.platformChipText
     }
 
     static func kindColor(_ kind: String) -> PlatformColor {
@@ -314,6 +317,10 @@ public struct MarkdownTheme: @unchecked Sendable {
     private nonisolated(unsafe) static var overrideCache:
         (map: [String: Int], stamp: Date)?
 
+    /// Per-tag colors matching the To-Do tab's label chips EXACTLY: same
+    /// DesignKit palette and fold (`DS.Palette.labelHue`) and the same
+    /// "labelColors" override store — pick a chip color anywhere, it
+    /// applies everywhere.
     static func tagColor(_ name: String) -> PlatformColor {
         let now = Date()
         let overrides: [String: Int]

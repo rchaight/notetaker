@@ -140,7 +140,7 @@ enum AuxiliaryWindowCloser {
 #endif
 ```
 
-The two identifier spellings are SwiftUI's current convention (scene id prefix for a `WindowGroup`; the fixed Settings identifier), not API. So in **Debug** builds, `closeAll()` also `NSLog`s every visible window's `identifier` and title before closing. The device check below confirms both windows close; if one does not, the log gives the real identifier to put in `shouldClose`. Do not close by title, and never close the window that hosts `AppShell` (its identifier has neither form). The menu-bar extra is an `NSPanel`-backed window with neither identifier, so it is unaffected. Unsaved edits in an open Task window are lost on lock, the same as on a relaunch (accepted).
+The two identifier spellings are SwiftUI's current convention (scene id prefix for a `WindowGroup`; the fixed Settings identifier), not API. So in **Debug** builds, `closeAll()` also `NSLog`s every window's `identifier` and title before closing (all of `NSApp.windows`, not only visible ones: minimised and ⌘H-hidden windows report `isVisible == false` and must close too). The device check below confirms both windows close; if one does not, the log gives the real identifier to put in `shouldClose`. Do not close by title, and never close the window that hosts `AppShell` (its identifier has neither form). The menu-bar extra is an `NSPanel`-backed window with neither identifier, so it is unaffected. Unsaved edits in an open Task window are lost on lock, the same as on a relaunch (accepted).
 
 Device check (add to the list below): Mac, App Lock on, open a Task window and Settings, then let the app lock → both windows are gone and the vault window shows the lock screen; after unlocking, nothing reopens on its own.
 
@@ -312,7 +312,7 @@ No package code changes, so no unit tests. The checks are CI (both app builds an
 ```
 gh pr checks                                                    # all three jobs pass
 grep -rn "\.system(size:" App                                   # no output
-grep -rn "Image(systemName: icon)" App                          # no output (the three helpers are gone)
+grep -rn "Image(systemName: icon)" App                          # 2 hits: `formatButton` (its body keeps the image; it gains a label instead) and RenameNoteSheet's decorative row icon (not a button)
 grep -n "shellContent" App/Shell/AppShell.swift                 # 2 hits: the else branch and the definition
 grep -n "\.overlay" App/Shell/AppShell.swift | grep -i lock     # no output
 grep -n 'bool(forKey: "appLockEnabled")' App/Shell/AppShell.swift   # one hit
@@ -320,7 +320,7 @@ grep -n "regularMaterial" App/Shell/AppShell.swift              # no output
 grep -rn "onTapGesture" App | grep -v "GraphView" | wc -l       # 7 or fewer: title double-tap, tagChipRow, tagLabel,
                                                                 # SelectableTag, folder row, calendar row, + saved search if it fell back
 grep -rn "IconButton(\|IconLabel(" App | wc -l                  # 12 or more
-grep -rn "RowButton(" App | wc -l                               # 5 or more
+grep -rn "RowButton" App | wc -l                                # 5 or more (three sites use trailing-closure `RowButton {`, so grep the bare name)
 grep -rn "isSelected" App/Shell/AppShell.swift App/Shell/CommandPalette.swift App/Notes/NotesView.swift | wc -l   # 7 or more
 grep -n "AccessibilityNotification.Announcement" App/Notes/NotesView.swift | wc -l   # 4
 grep -n "private func formatButton" -A 3 App/Notes/NotesView.swift   # signature identical to main
