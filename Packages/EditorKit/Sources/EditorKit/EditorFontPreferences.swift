@@ -26,9 +26,10 @@ extension UserDefaults: EditorFontStore {
 /// `sourceModeMonospace` toggle, then that toggle is never read again.
 public enum EditorFontPreferences {
     public static let minSize: CGFloat = 11
-    public static let maxSize: CGFloat = 28
-    /// The system's Body size (see `MarkdownTheme.systemBodySize`).
-    public static let defaultSize: CGFloat = MarkdownTheme.systemBodySize
+    public static let maxSize: CGFloat = 40
+    /// The body size at the standard text size (`EditorTextScaling.referenceBodySize`): sizes are
+    /// stored relative to it and multiplied by the system text-size ratio at display time.
+    public static let defaultSize: CGFloat = EditorTextScaling.referenceBodySize
     public static let defaultDesign = "system"
 
     /// "system" | "serif" | "rounded" | "mono" — the vocabulary
@@ -73,9 +74,37 @@ public enum EditorFontPreferences {
 
     /// Runs once, safe to call on every launch: if `sourceFontDesign` is
     /// already set this is a no-op, so a second run changes nothing.
-    public static func migrateIfNeeded(store: EditorFontStore) {
+    public static func migrateIfNeeded(
+        store: EditorFontStore,
+        systemBodySize: CGFloat = MarkdownTheme.systemBodySize,
+        referenceBodySize: CGFloat = EditorTextScaling.referenceBodySize
+    ) {
         migrateLegacyKeys(store: store)
         migrateToSystemSizes(store: store)
+        migrateToTextSizeRelative(store: store, systemBodySize: systemBodySize, referenceBodySize: referenceBodySize)
+    }
+
+    /// Sizes used to default to the body size at that launch, so a phone at a non-standard
+    /// text size stored e.g. 19. Stored sizes are now relative to the standard size and get
+    /// scaled again at display time, so once, reset an untouched launch default to the
+    /// reference. Any other value is the user's choice and stays.
+    private static let textSizeRelativeMigrationKey = "fontSizesRelativeToTextSizeV1"
+
+    private static func migrateToTextSizeRelative(
+        store: EditorFontStore,
+        systemBodySize: CGFloat,
+        referenceBodySize: CGFloat
+    ) {
+        guard store.get(textSizeRelativeMigrationKey) == nil else { return }
+        if systemBodySize != referenceBodySize {
+            for mode in [EditorMode.source, .live, .reading] {
+                let sizeKey = keys(for: mode).size
+                if let stored = store.get(sizeKey) as? Double, stored == Double(systemBodySize) {
+                    store.set(sizeKey, Double(referenceBodySize))
+                }
+            }
+        }
+        store.set(textSizeRelativeMigrationKey, true)
     }
 
     /// The default used to be a fixed 16 pt and the legacy migration above wrote it into
