@@ -1,3 +1,4 @@
+import DesignKit
 import IndexKit
 import SwiftUI
 
@@ -7,6 +8,7 @@ import SwiftUI
 struct ProjectBoardView: View {
     let service: VaultIndexService
     let tasks: [TaskRecord]
+    var onOpen: (TaskRecord) -> Void = { _ in }
 
     private struct Column: Identifiable {
         let id: String
@@ -49,7 +51,7 @@ struct ProjectBoardView: View {
                             .font(.headline)
                             .foregroundStyle(column.tint)
                         ForEach(column.tasks) { task in
-                            card(task, tint: column.tint)
+                            card(task)
                         }
                         if column.tasks.isEmpty {
                             Text("Empty")
@@ -61,51 +63,21 @@ struct ProjectBoardView: View {
                     }
                     .padding(10)
                     .frame(width: 250, alignment: .top)
-                    .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 10))
+                    .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: DS.Radius.panel))
                 }
             }
             .padding()
         }
     }
 
-    private func card(_ task: TaskRecord, tint: Color) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(alignment: .top, spacing: 6) {
-                Button {
-                    Task { await service.toggle(task) }
-                } label: {
-                    Image(systemName: task.checked ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(task.checked ? Color.secondary : tint)
-                }
-                .buttonStyle(.plain)
-                .help(task.checked ? "Reopen task" : "Complete task")
-                Text(task.text)
-                    .strikethrough(task.checked)
-                    .font(.callout)
-                    .lineLimit(3)
-            }
-            HStack(spacing: 8) {
-                if let priority = task.priority {
-                    Text("P\(priority)")
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(priority <= 2 ? .red : .secondary)
-                }
-                if let due = task.dueDate {
-                    Label(due, systemImage: "calendar")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
-                if task.dependsOn != nil {
-                    Image(systemName: "link")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .padding(.leading, 22)
-        }
-        .padding(9)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.background, in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.quaternary))
+    private func card(_ task: TaskRecord) -> some View {
+        TaskRow(
+            task: task,
+            style: .card,
+            actions: TaskRow.Actions(
+                toggle: { task in Task { await service.toggle(task) } },
+                open: { onOpen($0) }
+            )
+        )
     }
 }

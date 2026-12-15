@@ -454,26 +454,14 @@ struct TagsView: View {
             if !tasks.isEmpty {
                 Section("To-Dos") {
                     ForEach(tasks) { task in
-                        HStack(spacing: 8) {
-                            Button {
-                                Task { await service.toggle(task) }
-                            } label: {
-                                Image(systemName: task.checked
-                                    ? "checkmark.circle.fill" : "circle")
-                                    .foregroundStyle(task.checked
-                                        ? Color.secondary : Color.accentColor)
-                            }
-                            .buttonStyle(.plain)
-                            .help(task.checked ? "Reopen" : "Complete")
-                            Text(task.text)
-                                .strikethrough(task.checked)
-                                .contentShape(Rectangle())
-                                .onTapGesture { openTaskDetail(task) }
-                            Spacer()
-                            if let due = task.dueDate {
-                                Text(due).font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
+                        TaskRow(
+                            task: task,
+                            style: .compact,
+                            actions: TaskRow.Actions(
+                                toggle: { task in Task { await service.toggle(task) } },
+                                open: { openTaskDetail($0) }
+                            )
+                        )
                     }
                 }
             }

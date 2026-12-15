@@ -1,6 +1,7 @@
 import IndexKit
 import ProjectKit
 import SwiftUI
+import TaskEngine
 
 /// Projects are notes with `project: true` frontmatter; this tab is a view
 /// over them — status, dates, and auto-% complete from their inline todos.
@@ -154,7 +155,7 @@ struct ProjectDetailView: View {
                     ProjectTimelineView(service: service, project: project, tasks: tasks)
                 }
             case .board:
-                ProjectBoardView(service: service, tasks: tasks)
+                ProjectBoardView(service: service, tasks: tasks, onOpen: { openDetail($0) })
             }
         }
         .toolbar {
@@ -263,8 +264,11 @@ struct ProjectDetailView: View {
                         }
                     }
                 }
-                LabeledContent("Start", value: project.projectStart ?? "—")
-                LabeledContent("Due", value: project.projectDue ?? "—")
+                LabeledContent(
+                    "Start",
+                    value: project.projectStart.map { DueDateText.dayHeading(iso: $0) ?? $0 } ?? "—"
+                )
+                LabeledContent("Due", value: project.projectDue.map { DueDateText.dayHeading(iso: $0) ?? $0 } ?? "—")
                 objectiveRow
                 if !assignees.isEmpty {
                     LabeledContent("Assignees", value: assignees.map { "@" + $0 }.joined(separator: ", "))
@@ -280,7 +284,7 @@ struct ProjectDetailView: View {
                                         .foregroundStyle(.purple)
                                     Text(milestone.text)
                                     if let due = milestone.dueDate {
-                                        Text(due).foregroundStyle(.secondary)
+                                        DueDateLabel(iso: due, showsIcon: false)
                                     }
                                 }
                                 .font(.callout)
@@ -312,44 +316,27 @@ struct ProjectDetailView: View {
                     }
                 }
                 ForEach(tasks) { task in
-                    HStack(spacing: 8) {
-                        Button {
-                            Task { await service.toggle(task) }
-                        } label: {
-                            Image(systemName: task.checked ? "checkmark.circle.fill" : "circle")
-                                .foregroundStyle(task.checked ? Color.secondary : Color.accentColor)
-                        }
-                        .buttonStyle(.plain)
-                        .help(task.checked ? "Reopen task" : "Complete task")
-                        Text(task.text)
-                            .strikethrough(task.checked)
-                            .foregroundStyle(task.checked ? .secondary : .primary)
-                            .contentShape(Rectangle())
-                            .onTapGesture { openDetail(task) }
-                            .help("Open task details")
-                        Spacer()
-                        if task.dependsOn != nil {
-                            Image(systemName: "link")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                                .help("Has dependencies")
-                        }
-                        if let due = task.dueDate {
-                            Text(due)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .contextMenu {
-                        Menu("Blocked By") {
-                            ForEach(tasks.filter { $0.id != task.id }) { other in
-                                Button(other.text) {
-                                    Task {
-                                        await service.addDependency(dependent: task, target: other)
-                                    }
-                                }
-                            }
-                        }
+                    TaskRow(
+                        task: task,
+                        style: .compact,
+                        menuExtras: AnyView(blockedByMenu(task)),
+                        actions: TaskRow.Actions(
+                            toggle: { task in Task { await service.toggle(task) } },
+                            open: { openDetail($0) },
+                            reschedule: { task, due in Task { await service.reschedule(task, due: due) } }
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    private func blockedByMenu(_ task: TaskRecord) -> some View {
+        Menu("Blocked By") {
+            ForEach(tasks.filter { $0.id != task.id }) { other in
+                Button(other.text) {
+                    Task {
+                        await service.addDependency(dependent: task, target: other)
                     }
                 }
             }
