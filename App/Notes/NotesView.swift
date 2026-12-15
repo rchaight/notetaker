@@ -36,6 +36,11 @@ struct NotesView: View {
     /// Remembered globally (Obsidian's default); per-note memory is a
     /// deliberate non-goal for now.
     @AppStorage("editorMode") private var editorMode = EditorMode.live
+    #if os(iOS)
+        @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+        /// The editing mode the phone's mode button returns to from Reading.
+        @State private var lastEditingMode = EditorMode.live
+    #endif
     /// One-shot scroll target for Reading mode (line), consumed by the view.
     @State private var readingScrollLine: Int?
     @State private var readingPosition = ReadingPositionBox()
@@ -190,7 +195,14 @@ struct NotesView: View {
             .onDisappear { commands.publish(\.notesTabVisible, false) }
             .onChange(of: model.selectedID) { publishCommandState() }
             .onChange(of: model.lockedPlaceholder) { publishCommandState() }
-            .onChange(of: editorMode) { publishCommandState() }
+            .onChange(of: editorMode) {
+                publishCommandState()
+                #if os(iOS)
+                    if editorMode.isEditing {
+                        lastEditingMode = editorMode
+                    }
+                #endif
+            }
             .onChange(of: model.selectedIsLockable) { publishCommandState() }
             .onChange(of: languageToolConfigured) { publishCommandState() }
             .onChange(of: showInspector) { publishCommandState() }
@@ -218,6 +230,42 @@ struct NotesView: View {
                 .navigationSplitViewColumnWidth(min: 200, ideal: 260, max: 420)
                 .navigationTitle("Notes")
                 .settingsButton()
+            #if os(iOS)
+                .toolbar {
+                    ToolbarItemGroup(placement: .topBarTrailing) {
+                        Button("New Note", systemImage: "square.and.pencil") { model.createNote() }
+                        Menu {
+                            sidebarCreateItems
+                            Divider()
+                            Button("Import Document…", systemImage: "square.and.arrow.down") {
+                                showingImporter = true
+                            }
+                            Button("Add Files or Folders…", systemImage: "folder.badge.plus") {
+                                showingVaultImporter = true
+                            }
+                            Divider()
+                            Picker("Sort", selection: $noteSortOrder) {
+                                Label("Name", systemImage: "textformat").tag("name")
+                                Label("Recently modified", systemImage: "clock").tag("modified")
+                            }
+                            Button("Collapse All Folders", systemImage: "rectangle.compress.vertical") {
+                                expandedFolders.removeAll()
+                            }
+                            Button(
+                                model.refreshing ? "Refreshing…" : "Refresh from iCloud",
+                                systemImage: "arrow.clockwise"
+                            ) {
+                                Task { await refreshVault() }
+                            }
+                            .disabled(model.refreshing)
+                            Divider()
+                            Button("Trash…", systemImage: "trash") { showingTrash = true }
+                        } label: {
+                            Label("More", systemImage: "ellipsis.circle")
+                        }
+                    }
+                }
+            #endif
                 .fileImporter(
                     isPresented: $showingImporter,
                     allowedContentTypes: [
@@ -411,8 +459,8 @@ struct NotesView: View {
                         .textFieldStyle(.roundedBorder)
                         .padding(.horizontal, 10)
                         .padding(.top, 6)
+                    sidebarActionBar
                 #endif
-                sidebarActionBar
                 noteList
             }
         }
@@ -477,24 +525,28 @@ struct NotesView: View {
     /// in the sidebar's `.toolbar`; the window toolbar is hidden on macOS
     /// (its strip drew over the editor's format bar — user report), so
     /// everything it carried lives in-content now.
-    private var sidebarMoreMenu: some View {
-        Menu {
-            Button("New Folder…", systemImage: "folder.badge.plus") {
-                newFolderParent = ""
-                showingNewFolder = true
-            }
-            if !model.templates.isEmpty {
-                Menu("New from Template") {
-                    ForEach(model.templates) { template in
-                        Button(noteTitle(template)) {
-                            model.createNote(fromTemplate: template)
-                        }
+    @ViewBuilder private var sidebarCreateItems: some View {
+        Button("New Folder…", systemImage: "folder.badge.plus") {
+            newFolderParent = ""
+            showingNewFolder = true
+        }
+        if !model.templates.isEmpty {
+            Menu("New from Template") {
+                ForEach(model.templates) { template in
+                    Button(noteTitle(template)) {
+                        model.createNote(fromTemplate: template)
                     }
                 }
             }
-            Button("Today's Daily Note (⇧⌘D)", systemImage: "calendar") {
-                model.openDailyNote()
-            }
+        }
+        Button("Today's Daily Note (⇧⌘D)", systemImage: "calendar") {
+            model.openDailyNote()
+        }
+    }
+
+    private var sidebarMoreMenu: some View {
+        Menu {
+            sidebarCreateItems
             #if os(macOS)
                 Divider()
                 Menu("Vault") {
@@ -943,6 +995,39 @@ struct NotesView: View {
         }
     }
 
+    #if os(iOS)
+        private func inspectorPanel(onJump: @escaping (NSRange) -> Void,
+                                    onOpen: @escaping (String) -> Void) -> NoteInspector {
+            NoteInspector(
+                noteId: model.selectedID ?? "",
+                noteTitle: selectedTitle,
+                noteText: model.noteText,
+                service: indexService,
+                onJump: onJump,
+                onOpen: onOpen
+            )
+        }
+
+        /// Compact width: the inspector is a sheet (medium / large) instead of a 270 pt side panel.
+        /// Only presented when compact (see `detail`), so iPad keeps the side panel.
+        private var inspectorSheet: some View {
+            NavigationStack {
+                inspectorPanel(
+                    onJump: { scrollTarget = $0; showInspector = false },
+                    onOpen: { showInspector = false; model.select($0) }
+                )
+                .navigationTitle("Inspector")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { showInspector = false }
+                    }
+                }
+            }
+            .presentationDetents([.medium, .large])
+        }
+    #endif
+
     @ViewBuilder private var detail: some View {
         if model.selectedID != nil {
             VStack(spacing: 0) {
@@ -953,22 +1038,37 @@ struct NotesView: View {
                 // toolbar/constraint integration throws during layout on
                 // the macOS 27 beta (same family as the .searchable crash).
                 HStack(spacing: 0) {
-                    editorPane
-                        .frame(minWidth: 380, idealWidth: 720, maxWidth: .infinity)
-                    if showInspector {
-                        Divider()
-                        NoteInspector(
-                            noteId: model.selectedID ?? "",
-                            noteTitle: selectedTitle,
-                            noteText: model.noteText,
-                            service: indexService,
-                            onJump: { scrollTarget = $0 },
-                            onOpen: { model.select($0) }
-                        )
-                        .frame(width: 270)
-                    }
+                    #if os(macOS)
+                        editorPane
+                            .frame(minWidth: 380, idealWidth: 720, maxWidth: .infinity)
+                        if showInspector {
+                            Divider()
+                            NoteInspector(
+                                noteId: model.selectedID ?? "",
+                                noteTitle: selectedTitle,
+                                noteText: model.noteText,
+                                service: indexService,
+                                onJump: { scrollTarget = $0 },
+                                onOpen: { model.select($0) }
+                            )
+                            .frame(width: 270)
+                        }
+                    #else
+                        editorPane
+                            .frame(maxWidth: .infinity)
+                        if showInspector, !isCompact {
+                            Divider()
+                            inspectorPanel(onJump: { scrollTarget = $0 }, onOpen: { model.select($0) })
+                                .frame(width: 270)
+                        }
+                    #endif
                 }
             }
+            #if os(iOS)
+            .sheet(isPresented: Binding(get: { showInspector && isCompact }, set: { showInspector = $0 })) {
+                inspectorSheet
+            }
+            #endif
             .confirmationDialog(
                 createLinkCandidate.map { "Create “\(NotesModel.sanitizeFileName($0.title))”?" } ?? "Create Note?",
                 isPresented: Binding(
@@ -1081,33 +1181,8 @@ struct NotesView: View {
         /// availability match the menu bar. No `.keyboardShortcut` here:
         /// shortcuts belong to the menu bar (a second owner would double-fire).
         private var overflowMenu: some View {
-            let aiRunning = aiStatus?.hasSuffix("…") == true
-            let isProject = model.selectedID.map(indexService.isProject) ?? false
-            return Menu {
-                overflowItem(.renameNote)
-                overflowItem(.proofread)
-                overflowItem(.summarize, disabled: aiRunning)
-                overflowItem(.extractActions, disabled: aiRunning)
-                if let aiStatus {
-                    Divider()
-                    Text(aiStatus)
-                }
-                Divider()
-                overflowItem(
-                    .lockNote,
-                    title: model.selectedIsLockable ? "Remove Lock" : "Lock Note",
-                    icon: model.selectedIsLockable ? "lock.open" : "lock"
-                )
-                overflowItem(
-                    .toggleProject,
-                    title: isProject ? "Remove Project Flag" : "Make Project"
-                )
-                Divider()
-                overflowToggle(.focusMode, isOn: focusMode)
-                overflowToggle(.inspector, isOn: showInspector)
-                overflowItem(.linkGraph)
-                Divider()
-                overflowItem(.moveToTrash)
+            Menu {
+                overflowItems
             } label: {
                 IconLabel("Note Actions", systemImage: "ellipsis.circle", density: .dense)
                     .foregroundStyle(.secondary)
@@ -1117,40 +1192,73 @@ struct NotesView: View {
             .help("Note actions: proofread, summarize, lock, project, focus mode, inspector, graph, trash")
         }
 
-        private func overflowItem(
-            _ command: ShellCommand, title: String? = nil, icon: String? = nil, disabled: Bool = false
-        ) -> some View {
-            Button(title ?? command.title, systemImage: icon ?? command.systemImage) {
-                performMenuCommand(command)
-            }
-            .disabled(disabled || !command.isAvailable(commands))
-        }
-
-        private func overflowToggle(_ command: ShellCommand, isOn: Bool) -> some View {
-            Toggle(command.title, isOn: Binding(get: { isOn }, set: { _ in performMenuCommand(command) }))
-                .disabled(!command.isAvailable(commands))
-        }
     #else
         /// WYSIWYG affordances over plain markdown: every button writes syntax.
         /// One opaque in-content row above the editor: scrolling formatting
         /// controls on the left, fixed note actions on the right. Nothing here
         /// may use `.safeAreaInset` or a window toolbar — both let editor text
         /// slide underneath a translucent strip on the beta (user report ×3).
-        private var editorHeader: some View {
-            HStack(spacing: 0) {
-                formatBar
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                Divider().frame(height: 18)
-                // Outside the scrolling format bar on purpose: the mode picker
-                // must never scroll out of reach.
-                modePicker
-                    .padding(.horizontal, 8)
-                Divider().frame(height: 18)
-                noteActionBar
+        @ViewBuilder private var editorHeader: some View {
+            // iPad regular width: one row. Compact: nothing, because the nav bar (title, mode
+            // button, ⋯) and the keyboard accessory bar carry everything.
+            if !isCompact {
+                HStack(spacing: 0) {
+                    formatBar
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    // Outside the scrolling format bar on purpose: the mode picker
+                    // must never scroll out of reach.
+                    modePicker
+                        .padding(.horizontal, 8)
+                }
+                .frame(minHeight: 44)
+                .background(DS.Colors.surfaceHeader)
             }
-            .background(DS.Colors.surfaceHeader)
         }
     #endif
+
+    /// The note actions, shared by the Mac's ⋯ menu and the iOS nav-bar ⋯ menu.
+    @ViewBuilder private var overflowItems: some View {
+        let aiRunning = aiStatus?.hasSuffix("…") == true
+        let isProject = model.selectedID.map(indexService.isProject) ?? false
+        overflowItem(.renameNote)
+        overflowItem(.proofread)
+        overflowItem(.summarize, disabled: aiRunning)
+        overflowItem(.extractActions, disabled: aiRunning)
+        if let aiStatus {
+            Divider()
+            Text(aiStatus)
+        }
+        Divider()
+        overflowItem(
+            .lockNote,
+            title: model.selectedIsLockable ? "Remove Lock" : "Lock Note",
+            icon: model.selectedIsLockable ? "lock.open" : "lock"
+        )
+        overflowItem(
+            .toggleProject,
+            title: isProject ? "Remove Project Flag" : "Make Project"
+        )
+        Divider()
+        overflowToggle(.focusMode, isOn: focusMode)
+        overflowToggle(.inspector, isOn: showInspector)
+        overflowItem(.linkGraph)
+        Divider()
+        overflowItem(.moveToTrash)
+    }
+
+    private func overflowItem(
+        _ command: ShellCommand, title: String? = nil, icon: String? = nil, disabled: Bool = false
+    ) -> some View {
+        Button(title ?? command.title, systemImage: icon ?? command.systemImage) {
+            performMenuCommand(command)
+        }
+        .disabled(disabled || !command.isAvailable(commands))
+    }
+
+    private func overflowToggle(_ command: ShellCommand, isOn: Bool) -> some View {
+        Toggle(command.title, isOn: Binding(get: { isOn }, set: { _ in performMenuCommand(command) }))
+            .disabled(!command.isAvailable(commands))
+    }
 
     /// Source / Live / Reading. Replaces the old single eye/code toggle;
     /// ⌘E cycles it, ⌘/ still flips Source↔Live. macOS shows text labels
@@ -1187,98 +1295,6 @@ struct NotesView: View {
         )
     }
 
-    #if !os(macOS)
-        /// Note-level actions, formerly the detail pane's `.toolbar` items. iOS
-        /// only now: macOS moved them into the title row and its ⋯ menu.
-        private var noteActionBar: some View {
-            HStack(spacing: 4) {
-                if let day = model.openDailyNoteDate {
-                    actionIcon("chevron.backward", "Previous Day", help: "Previous day") {
-                        stepDailyNote(from: day, by: -1)
-                    }
-                    actionIcon("chevron.forward", "Next Day", help: "Next day") {
-                        stepDailyNote(from: day, by: 1)
-                    }
-                }
-                Menu {
-                    Button("Summarize Note", systemImage: "text.append") {
-                        runAI(summarize: true)
-                    }
-                    Button("Extract Action Items", systemImage: "checklist") {
-                        runAI(summarize: false)
-                    }
-                    if let aiStatus {
-                        Divider()
-                        Text(aiStatus)
-                    }
-                } label: {
-                    IconLabel("AI Actions", systemImage: "sparkles", density: .dense)
-                        .foregroundStyle(.secondary)
-                }
-                .menuIndicator(.hidden)
-                .buttonStyle(.plain)
-                .disabled(aiStatus?.hasSuffix("…") == true)
-                .help("Summarize the note or extract its action items")
-                // Editing modes only: Reading has no MarkdownEditor mounted, so
-                // nothing would consume the Apply command (critic-caught).
-                if model.selectedID != nil, !model.lockedPlaceholder, editorMode != .reading {
-                    actionIcon(
-                        "text.badge.checkmark",
-                        "Proofread",
-                        help: languageToolConfigured
-                            ? "Proofread with LanguageTool (⇧⌘P)"
-                            : "Proofread — configure a LanguageTool URL in Settings › AI & Import"
-                    ) {
-                        runProofread()
-                    }
-                    .disabled(!languageToolConfigured)
-                }
-                if model.selectedID != nil, !model.lockedPlaceholder {
-                    actionIcon(
-                        model.selectedIsLockable ? "lock.open" : "lock",
-                        model.selectedIsLockable ? "Remove Lock" : "Lock Note",
-                        help: model.selectedIsLockable
-                            ? "Decrypt this note back to plain markdown"
-                            : "Encrypt this note with a passphrase (unrecoverable if forgotten)"
-                    ) {
-                        toggleLock()
-                    }
-                }
-                if let id = model.selectedID {
-                    let isProject = indexService.isProject(id)
-                    actionIcon(
-                        "calendar.day.timeline.left",
-                        isProject ? "Remove Project Flag" : "Make Project",
-                        help: isProject
-                            ? "This note is a project — click to remove the project flag"
-                            : "Turn this note into a project (adds project: true frontmatter)"
-                    ) {
-                        toggleProjectFlag()
-                    }
-                }
-                actionIcon(
-                    "point.3.connected.trianglepath.dotted", "Link Graph", help: "Link graph of your vault"
-                ) {
-                    showingGraph = true
-                }
-                actionIcon(
-                    focusMode ? "circle.circle.fill" : "circle.circle",
-                    "Focus Mode",
-                    help: focusMode ? "Focus mode on — dims other paragraphs" : "Focus mode",
-                    isOn: focusMode
-                ) {
-                    focusMode.toggle()
-                }
-                actionIcon(
-                    "sidebar.right", "Inspector", help: "Outline, backlinks & mentions (⌥⌘0)", isOn: showInspector
-                ) {
-                    showInspector.toggle()
-                }
-            }
-            .padding(.trailing, 8)
-        }
-    #endif
-
     private var formatBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 2) {
@@ -1297,8 +1313,6 @@ struct NotesView: View {
         // One tone with the title row (no material), and a fixed row height
         // so switching to Reading, which empties the cluster, does not jump.
         .frame(height: 32)
-        #else
-        .background(.bar)
         #endif
     }
 
@@ -1313,10 +1327,10 @@ struct NotesView: View {
             if selectionContext.headingLevel > 0 {
                 Text("H\(selectionContext.headingLevel)")
                     .font(.caption.weight(.semibold))
-                    .frame(width: 26, height: 22)
+                    .formatGlyphFrame()
             } else {
                 Image(systemName: "textformat.size")
-                    .frame(width: 26, height: 22)
+                    .formatGlyphFrame()
             }
         }
         .menuIndicator(.hidden)
@@ -1388,25 +1402,29 @@ struct NotesView: View {
             }
         } label: {
             Image(systemName: "plus.square")
-                .frame(width: 26, height: 22)
+                .formatGlyphFrame()
         }
         .menuIndicator(.hidden)
         .accessibilityLabel("Insert")
         .help("Insert a table, image, or divider")
-        .fileImporter(
-            isPresented: $showingImagePicker, allowedContentTypes: [.image]
-        ) { outcome in
-            guard case let .success(url) = outcome else { return }
-            Task {
-                guard let path = await model.attachImage(from: url) else {
-                    importStatus = "Image attach failed"
-                    return
-                }
-                let alt = url.deletingPathExtension().lastPathComponent
-                editorCommand = EditorCommandRequest(.insertBlock(
-                    "![\(alt)](\(path))", cursorOffset: nil
-                ))
+        #if os(macOS)
+            .fileImporter(isPresented: $showingImagePicker, allowedContentTypes: [.image]) { outcome in
+                attachPickedImage(outcome)
             }
+        #endif
+    }
+
+    private func attachPickedImage(_ outcome: Result<URL, Error>) {
+        guard case let .success(url) = outcome else { return }
+        Task {
+            guard let path = await model.attachImage(from: url) else {
+                importStatus = "Image attach failed"
+                return
+            }
+            let alt = url.deletingPathExtension().lastPathComponent
+            editorCommand = EditorCommandRequest(.insertBlock(
+                "![\(alt)](\(path))", cursorOffset: nil
+            ))
         }
     }
 
@@ -1418,7 +1436,7 @@ struct NotesView: View {
             sendEditorCommand(command)
         } label: {
             Image(systemName: icon)
-                .frame(width: 26, height: 22)
+                .formatGlyphFrame()
         }
         .accessibilityLabel(command.title)
         .accessibilityAddTraits(isActive ? .isSelected : [])
@@ -1455,15 +1473,18 @@ struct NotesView: View {
             linkAction()
         } label: {
             Image(systemName: "link")
-                .frame(width: 26, height: 22)
+                .formatGlyphFrame()
         }
         .accessibilityLabel("Link")
         .help("Link (⇧⌘K)")
         // A sheet, not .popover: the format bar lives in a safeAreaInset,
         // and popovers anchored inside inset bars are in the same beta
         // bridge family as the toolbar traps — sheets are the pattern this
-        // app has already proven (palette, lock/unlock).
-        .sheet(isPresented: $showingLinkPopover) { linkEditPopover }
+        // app has already proven (palette, lock/unlock). On iOS the sheet is
+        // attached in `editorPane`, so it exists without the format row.
+        #if os(macOS)
+            .sheet(isPresented: $showingLinkPopover) { linkEditPopover }
+        #endif
     }
 
     private var linkEditPopover: some View {
@@ -1624,7 +1645,13 @@ struct NotesView: View {
             // this is that view's proven layout).
             VStack(spacing: 0) {
                 editorHeader
-                Divider()
+                #if os(iOS)
+                    if !isCompact {
+                        Divider()
+                    }
+                #else
+                    Divider()
+                #endif
                 // Reading mode swaps the text view for the renderer INSIDE
                 // this same layout — the in-content header and the hidden
                 // window toolbar below stay exactly as they were.
@@ -1663,7 +1690,8 @@ struct NotesView: View {
                         onOpenWikilink: { openWikilink($0) },
                         // macOS centres the text in a capped column; iOS ignores
                         // it this pass.
-                        maxTextWidth: Self.editorColumnWidth
+                        maxTextWidth: Self.editorColumnWidth,
+                        accessoryBar: accessoryContent
                     )
                 }
             }
@@ -1686,9 +1714,92 @@ struct NotesView: View {
             #if !os(macOS)
             .navigationTitle(selectedTitle)
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    if isCompact {
+                        modeMenuButton
+                    } else if let day = model.openDailyNoteDate {
+                        Button("Previous day", systemImage: "chevron.backward") { stepDailyNote(from: day, by: -1) }
+                        Button("Next day", systemImage: "chevron.forward") { stepDailyNote(from: day, by: 1) }
+                    }
+                    Menu {
+                        compactItems
+                        overflowItems
+                    } label: {
+                        Label("Note actions", systemImage: "ellipsis.circle")
+                    }
+                }
+            }
+            // Re-hosted from the format row, which is absent on a phone: exactly one attachment
+            // per platform (the Mac keeps them on the row's own views).
+            .sheet(isPresented: $showingLinkPopover) { linkEditPopover }
+            .fileImporter(isPresented: $showingImagePicker, allowedContentTypes: [.image]) { outcome in
+                attachPickedImage(outcome)
+            }
             #endif
         }
     }
+
+    /// Keyboard accessory bar: none on the Mac; the full bar on a phone, tokens only on iPad.
+    private var accessoryContent: EditorAccessoryContent? {
+        #if os(macOS)
+            nil
+        #else
+            isCompact ? .full : .tokens
+        #endif
+    }
+
+    private var isCompact: Bool {
+        #if os(iOS)
+            horizontalSizeClass == .compact
+        #else
+            false
+        #endif
+    }
+
+    #if !os(macOS)
+        /// Nav-bar mode control on a phone. Tap flips Reading and the last editing mode;
+        /// touch and hold picks any of the three.
+        private var modeMenuButton: some View {
+            Menu {
+                Picker("Editor mode", selection: modeBinding) {
+                    ForEach(EditorMode.allCases, id: \.self) { mode in
+                        Label(mode.title, systemImage: mode.symbol).tag(mode)
+                    }
+                }
+            } label: {
+                Label("Editor mode: \(editorMode.title)", systemImage: editorMode.symbol)
+            } primaryAction: {
+                toggleReading()
+            }
+        }
+
+        private func toggleReading() {
+            if editorMode.isEditing {
+                lastEditingMode = editorMode
+                setMode(.reading)
+            } else {
+                setMode(lastEditingMode)
+            }
+        }
+
+        /// What the phone's header row used to hold, folded into the ⋯ menu: daily-note stepping,
+        /// Insert Image and Edit Link. Empty on iPad, whose row and nav bar still carry them.
+        @ViewBuilder private var compactItems: some View {
+            if isCompact {
+                if let day = model.openDailyNoteDate {
+                    Button("Previous Day", systemImage: "chevron.backward") { stepDailyNote(from: day, by: -1) }
+                    Button("Next Day", systemImage: "chevron.forward") { stepDailyNote(from: day, by: 1) }
+                }
+                if editorMode.isEditing, !model.lockedPlaceholder {
+                    Button("Insert Image…", systemImage: "photo") { showingImagePicker = true }
+                    Button("Edit Link…", systemImage: "link") { linkAction() }
+                        .disabled(selectionContext.link == nil)
+                }
+                Divider()
+            }
+        }
+    #endif
 
     // MARK: - Menu commands
 
@@ -2934,4 +3045,15 @@ private struct LinkRetry {
     /// The resolution pool the failed pass used (the listing before that rename).
     let pool: [(id: String, title: String)]
     let failed: [LinkRewriteFailure]
+}
+
+private extension View {
+    /// macOS: the 26×22 glyph frame the format row always had. iOS: a 44 pt minimum hit area.
+    @ViewBuilder func formatGlyphFrame() -> some View {
+        #if os(macOS)
+            frame(width: 26, height: 22)
+        #else
+            frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+        #endif
+    }
 }

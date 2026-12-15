@@ -13,6 +13,43 @@ struct MarkdownEditingTests {
         return (updated, result.selection)
     }
 
+    private func token(_ token: String, _ text: String, _ selection: NSRange) throws -> (String, NSRange) {
+        try #require(run(.insertToken(token), text, selection))
+    }
+
+    @Test func insertTokenAddsSpaceAfterWord() throws {
+        let (text, selection) = try token(">today", "call Amber", NSRange(location: 10, length: 0))
+        #expect(text == "call Amber >today")
+        #expect(selection == NSRange(location: (text as NSString).length, length: 0))
+    }
+
+    @Test func insertTokenNoSpaceAtLineStart() throws {
+        let (empty, emptySel) = try token(">today", "", NSRange(location: 0, length: 0))
+        #expect(empty == ">today")
+        #expect(emptySel == NSRange(location: 6, length: 0))
+        let (text, selection) = try token(">today", "a\n", NSRange(location: 2, length: 0))
+        #expect(text == "a\n>today")
+        #expect(selection == NSRange(location: 8, length: 0))
+    }
+
+    @Test func insertTokenAfterSpaceAddsNone() throws {
+        let (text, selection) = try token(">today", "call ", NSRange(location: 5, length: 0))
+        #expect(text == "call >today")
+        #expect(selection == NSRange(location: 11, length: 0))
+    }
+
+    @Test func insertTokenReplacesSelection() throws {
+        let (text, selection) = try token("!p1", "call Amber", NSRange(location: 5, length: 5))
+        #expect(text == "call !p1")
+        #expect(selection == NSRange(location: 8, length: 0))
+    }
+
+    @Test func insertTokenBareSigil() throws {
+        let (text, selection) = try token(">", "call Amber", NSRange(location: 10, length: 0))
+        #expect(text == "call Amber >")
+        #expect(selection == NSRange(location: 12, length: 0))
+    }
+
     @Test func boldWrapsSelection() throws {
         let (text, selection) = try #require(run(
             .wrap(prefix: "**", suffix: "**"),
