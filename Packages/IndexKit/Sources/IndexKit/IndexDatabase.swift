@@ -154,12 +154,21 @@ public extension IndexDatabase {
     /// Replace a note's full-text row (delete + insert keyed by noteId).
     func updateFullText(noteId: String, title: String, body: String) throws {
         try queue.write { db in
-            try db.execute(sql: "DELETE FROM noteFTS WHERE noteId = ?", arguments: [noteId])
-            try db.execute(
-                sql: "INSERT INTO noteFTS (noteId, title, body) VALUES (?, ?, ?)",
-                arguments: [noteId, title, body]
-            )
+            try Self.writeFullText(db, noteId: noteId, title: title, body: body)
         }
+    }
+
+    /// The FTS row for one note, inside the caller's transaction. NoteIndexer
+    /// writes it in the same transaction as the note's content hash: a
+    /// separate write could leave a newly locked note's old plaintext body
+    /// searchable (and quoted in Search snippets) under the new hash, which
+    /// is never re-indexed.
+    static func writeFullText(_ db: Database, noteId: String, title: String, body: String) throws {
+        try db.execute(sql: "DELETE FROM noteFTS WHERE noteId = ?", arguments: [noteId])
+        try db.execute(
+            sql: "INSERT INTO noteFTS (noteId, title, body) VALUES (?, ?, ?)",
+            arguments: [noteId, title, body]
+        )
     }
 
     /// BM25-ranked note ids matching an FTS5 query string.
