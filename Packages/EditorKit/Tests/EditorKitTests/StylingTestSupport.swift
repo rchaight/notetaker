@@ -58,7 +58,12 @@ func firstDifference(_ actual: [String], _ expected: [String], in text: String) 
     let index = zip(actual, expected).enumerated().first { $0.element.0 != $0.element.1 }?.offset ?? 0
     let ns = text as NSString
     let line = ns.substring(with: ns.paragraphRange(for: NSRange(location: index, length: 0)))
-    return "at \(index) in \(line.debugDescription): \(actual[index]) INSTEAD OF \(expected[index])"
+    // Only the attributes that differ: CI cuts long lines.
+    let found = Set(actual[index].split(separator: "|"))
+    let wanted = Set(expected[index].split(separator: "|"))
+    let wrong = found.subtracting(wanted).sorted().joined(separator: "|")
+    let missing = wanted.subtracting(found).sorted().joined(separator: "|")
+    return "at \(index) in \(line.prefix(40).debugDescription): \(wrong) INSTEAD OF \(missing)"
 }
 
 /// Caret positions worth probing: every marker edge (the interesting
