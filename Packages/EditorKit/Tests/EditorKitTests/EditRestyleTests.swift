@@ -530,6 +530,42 @@ struct DirtyWindowTests {
     }
 }
 
+// MARK: - Checkbox links
+
+struct ToggleRangeTests {
+    private let text = "- [ ] first\n- [ ] second\nplain\n"
+    /// Both tasks sit at the same indent, so their links are equal.
+    private let url = MarkdownHighlighter.toggleURL(at: 2)
+
+    private func offset(of needle: String) -> Int {
+        (text as NSString).range(of: needle).location
+    }
+
+    /// An accessibility press on one task after a mouse click on another.
+    @Test func theReportedIndexBeatsAStalePointer() {
+        var askedPointer = false
+        let range = MarkdownHighlighter.toggleRange(
+            for: url, clickedAt: offset(of: "[ ] second"),
+            orPointer: {
+                askedPointer = true
+                return offset(of: "[ ] first")
+            }, in: text
+        )
+        #expect(range == NSRange(location: offset(of: "[ ] second"), length: 3))
+        #expect(!askedPointer)
+    }
+
+    @Test func thePointerDecidesOnlyWhenTheIndexHasNoToken() {
+        let plain = offset(of: "plain")
+        #expect(MarkdownHighlighter.toggleRange(
+            for: url, clickedAt: plain, orPointer: { offset(of: "[ ] first") }, in: text
+        ) == NSRange(location: 2, length: 3))
+        #expect(MarkdownHighlighter.toggleRange(
+            for: url, clickedAt: plain, orPointer: { nil }, in: text
+        ) == nil)
+    }
+}
+
 // MARK: - The measurable bound
 
 /// About 50,000 UTF-16 units cycling through every block type.

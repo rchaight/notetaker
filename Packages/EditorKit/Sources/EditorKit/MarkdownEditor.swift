@@ -1238,15 +1238,15 @@ struct EditorParseCache {
 
             public func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
                 guard let url = link as? URL else { return false }
-                // The pointer's own lookup first (the one ⌘-click uses);
-                // AppKit's index covers a click without a mouse event.
+                // The link names the token's place in its line; the reported
+                // index says which line, the pointer only if that fails.
                 let source = textView.string
                 let ns = source as NSString
-                let token = [clickedIndex(in: textView), charIndex].compactMap(\.self).lazy
-                    .compactMap { MarkdownHighlighter.toggleRange(for: url, at: $0, in: source) }
-                    .first
-                guard let range = token,
-                      let updated = RecurrenceEngine.completeTask(in: source, tokenRange: range)
+                guard let range = MarkdownHighlighter.toggleRange(
+                    for: url, clickedAt: charIndex,
+                    orPointer: { self.clickedIndex(in: textView) }, in: source
+                ),
+                    let updated = RecurrenceEngine.completeTask(in: source, tokenRange: range)
                 else { return false }
                 // Replace just the affected paragraph so undo works and
                 // textDidChange fires (binding + restyle).
@@ -1258,7 +1258,8 @@ struct EditorParseCache {
                 return true
             }
 
-            /// The character under the mouse event being handled.
+            /// The character under the window's last mouse event, which is not
+            /// necessarily the event being handled: a fallback only.
             private func clickedIndex(in textView: NSTextView) -> Int? {
                 guard let window = textView.window, let event = window.currentEvent,
                       event.window === window,
