@@ -429,6 +429,33 @@ struct SettingsView: View {
     /// reset that restores `resetDesign` (Monospaced for Source, System for
     /// Live/Reading — the same defaults `migrateIfNeeded` seeds) + the
     /// shared default size.
+    /// Turning App Lock on is free; turning it off asks for the same
+    /// authentication as unlocking. On the Mac, Settings opens with ⌘, even
+    /// while the vault window is locked, and switching App Lock off there
+    /// would open the vault on the next launch or vault switch. If this
+    /// device cannot authenticate at all, off is allowed (otherwise the app
+    /// could never be unlocked or the lock removed).
+    private var appLockToggle: Binding<Bool> {
+        Binding(
+            get: { appLockEnabled },
+            set: { newValue in
+                guard !newValue else {
+                    appLockEnabled = true
+                    return
+                }
+                guard BiometricUnlock.isAvailable() else {
+                    appLockEnabled = false
+                    return
+                }
+                Task {
+                    if await BiometricUnlock.authenticate(reason: "Turn off App Lock") {
+                        appLockEnabled = false
+                    }
+                }
+            }
+        )
+    }
+
     private func fontRow(
         _ label: String, design: Binding<String>, size: Binding<Double>, resetDesign: String
     ) -> some View {
@@ -485,7 +512,7 @@ struct SettingsView: View {
     private var securityPane: some View {
         Form {
             Section("App lock") {
-                Toggle("Require unlock (Touch ID / password)", isOn: $appLockEnabled)
+                Toggle("Require unlock (Touch ID / password)", isOn: appLockToggle)
                 if appLockEnabled {
                     Picker("Require again after", selection: $appLockGrace) {
                         Text("Immediately").tag(0.0)
