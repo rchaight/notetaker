@@ -134,13 +134,13 @@ The `format` job is the oracle; these are the usual causes of a red run in this 
 7. **To-Do shortcuts**: ⌘↩ complete, ⌘O open details, ⌘T due today, ⌥⌘T due tomorrow; Space / Return / ⌫ (complete / open / delete, with A4's Undo) work while the list has focus. Delete has a menu item but no menu key: ⌘⌫ as a global key equivalent would take "delete to start of line" away from text fields in the Task and Settings windows. (06)
 8. **⇧⌘I alias** is an invisible button in the Mac editor's tool row, because a SwiftUI menu item has one key equivalent. (06)
 
-## Open questions for Robert
+## Robert's answers (2026-12-14)
 
-1. **Task-detail and Settings windows are not covered by the app lock** on the Mac (they are separate scenes; `AppShell.swift:79-83` only covers the vault window). Pre-existing; A3 does not fix it. Close them on lock, or give each its own lock cover? Needs a decision before anyone builds it.
-2. **Decision 3** changes what delete destroys. If you would rather keep line-only delete, A4 has a one-argument switch (`includingNestedBlock: false`) and nothing else changes.
-3. **Decision 5 on iPhone.** If losing an open sheet on lock is not acceptable, the fallback is the overlay plus `.accessibilityHidden` + `.disabled`, which cannot stop a restored keyboard from typing into the note behind the cover; that would need a UIKit cover window instead (not specced).
-4. **Notes sidebar icon strip on iPhone** stays at 24 pt targets after A3 (eight 44 pt buttons do not fit 375 pt). Track B spec 02's amendment restructures it; A3 only labels it.
-5. **Widget rows cannot use `TaskRow`** (it lives in the app target and needs IndexKit/GRDB). A1 links `DesignKit` and `TaskEngine` into `NotetakerWidgets` so widget rows can use `DS`, `ChipView` and `DueDateText`; Track B should plan on those, not on `TaskRow`.
+1. **Lock replaces content** (decision 5) — accepted, including the per-view state reset on unlock.
+2. **Delete removes the task and its nested block** (decision 3) — accepted; `includingNestedBlock` stays `true`.
+3. **Mac Task and Settings windows close on lock** — added to A3 (step 1b). Unsaved edits in an open Task window are lost on lock, the same as a relaunch.
+4. **The iOS `HeadlessVaultWriter.vaultRoot()` bug** (Siri/Shortcuts Add Task / Create Note cannot reach the vault on the phone) is fixed now as a separate `FIX:` on `ui/a0-fix-headless-vault-root`, outside Track A's file sets.
+5. Notes sidebar strip on iPhone stays 24 pt after A3 (Track B 02 restructures it); widget rows use `DS` / `ChipView` / `DueDateText`, not `TaskRow` — both as the specs say.
 
 ## Risks
 

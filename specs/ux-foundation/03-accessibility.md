@@ -114,7 +114,34 @@ Other lock changes:
 - The command handler at `:104-107` gains a guard: `guard !locked || command == .closeWindow else { return }`.
 - `lockScreen`: background `DS.Colors.surfaceHeader.ignoresSafeArea()` in place of the material rectangle (there is nothing behind it to blur now); icon `.font(.largeTitle).imageScale(.large)` and `.accessibilityHidden(true)`; the title `Text` gets `.accessibilityAddTraits(.isHeader)`; the outer `ZStack` gets `.accessibilityAddTraits(.isModal)`. The Unlock button and the `.task { await unlock() }` are unchanged.
 
-Not covered, by decision (open question 1 in `00-overview.md`): the Mac's separate Task window and the Settings window stay open and readable while the vault window is locked.
+**Step 1b — Mac auxiliary windows close on lock (Robert, 2026-12-14).** macOS only (`#if os(macOS)`). Wherever `locked` becomes `true` (the `scenePhase` branch and the `.task(id: appLockEnabled)` block), call `AuxiliaryWindowCloser.closeAll()`, a new `enum` in `App/Shell/AuxiliaryWindowCloser.swift`:
+
+```swift
+#if os(macOS)
+import AppKit
+
+/// Closes the windows the app lock does not cover: every Task window
+/// (`WindowGroup("Task", id: "task-detail", for: String.self)` in
+/// `NotetakerApp.swift:68`) and the Settings window (`Settings {}`, `:83`).
+@MainActor
+enum AuxiliaryWindowCloser {
+    static func closeAll() {
+        for window in NSApp.windows where window.isVisible && shouldClose(window) {
+            window.close()
+        }
+    }
+
+    static func shouldClose(_ window: NSWindow) -> Bool {
+        let id = window.identifier?.rawValue ?? ""
+        return id.hasPrefix("task-detail") || id == "com_apple_SwiftUI_Settings_window"
+    }
+}
+#endif
+```
+
+The two identifier spellings are SwiftUI's current convention (scene id prefix for a `WindowGroup`; the fixed Settings identifier), not API. So in **Debug** builds, `closeAll()` also `NSLog`s every visible window's `identifier` and title before closing. The device check below confirms both windows close; if one does not, the log gives the real identifier to put in `shouldClose`. Do not close by title, and never close the window that hosts `AppShell` (its identifier has neither form). The menu-bar extra is an `NSPanel`-backed window with neither identifier, so it is unaffected. Unsaved edits in an open Task window are lost on lock, the same as on a relaunch (accepted).
+
+Device check (add to the list below): Mac, App Lock on, open a Task window and Settings, then let the app lock → both windows are gone and the vault window shows the lock screen; after unlocking, nothing reopens on its own.
 
 ### One rule for icon controls
 
@@ -315,7 +342,7 @@ Device checklist for Robert:
 
 ## Non-goals
 
-Restructuring the Notes sidebar strip or the note action bar so every target is 44 pt (Track B 02, audit N2/N3); `GraphView.swift:90` node taps (audit N11, needs a list alternative); the unlabelled pickers and date fields in `TaskDetailView` (Track B 04 rebuilds that form); replacing the hand-rolled Mac To-Do sidebar with `List(selection:)`; locking the Task and Settings windows; rotor headings for list sections; localisation of the new strings; the menu-bar Quick Add and the global capture hotkey while locked (write-only, they show no vault content).
+Restructuring the Notes sidebar strip or the note action bar so every target is 44 pt (Track B 02, audit N2/N3); `GraphView.swift:90` node taps (audit N11, needs a list alternative); the unlabelled pickers and date fields in `TaskDetailView` (Track B 04 rebuilds that form); replacing the hand-rolled Mac To-Do sidebar with `List(selection:)`; rotor headings for list sections; localisation of the new strings; the menu-bar Quick Add and the global capture hotkey while locked (write-only, they show no vault content).
 
 ## Model
 
