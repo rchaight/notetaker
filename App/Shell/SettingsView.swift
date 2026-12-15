@@ -309,10 +309,26 @@ struct SettingsView: View {
         private func refreshSnapshotDate() {}
     #endif
 
+    /// "1.0 (322) · Dec 15, 2026": the marketing version and build number
+    /// from the bundle (`project.yml`; `scripts/install-ios.sh` stamps the
+    /// git commit count as the build), then the date this copy was built,
+    /// read from the executable. Never hard-coded, so it cannot go stale.
+    private static var versionDescription: String {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "?"
+        let build = info?["CFBundleVersion"] as? String ?? "?"
+        var text = "\(version) (\(build))"
+        if let path = Bundle.main.executableURL?.path,
+           let built = (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date {
+            text += " · " + built.formatted(date: .abbreviated, time: .omitted)
+        }
+        return text
+    }
+
     private var generalPane: some View {
         Form {
             Section("About") {
-                LabeledContent("Version", value: "0.1.0 (pre-alpha)")
+                LabeledContent("Version", value: Self.versionDescription)
             }
             Section("Notes list") {
                 Picker("Sort notes by", selection: $noteSortOrder) {
