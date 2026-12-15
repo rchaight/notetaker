@@ -7,7 +7,10 @@
     @MainActor
     enum AuxiliaryWindowCloser {
         static func closeAll() {
-            for window in NSApp.windows where window.isVisible {
+            // No `isVisible` filter: a minimised window, and every window while
+            // the app is hidden (⌘H), reports false, and would survive the lock
+            // with live task content one Dock click away.
+            for window in NSApp.windows {
                 #if DEBUG
                     NSLog(
                         "AuxiliaryWindowCloser: window id=%@ title=%@",

@@ -126,7 +126,8 @@ import AppKit
 @MainActor
 enum AuxiliaryWindowCloser {
     static func closeAll() {
-        for window in NSApp.windows where window.isVisible && shouldClose(window) {
+        // No isVisible filter: minimised and ⌘H-hidden windows report false (A3 review).
+        for window in NSApp.windows where shouldClose(window) {
             window.close()
         }
     }
