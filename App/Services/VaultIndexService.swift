@@ -580,7 +580,10 @@ final class VaultIndexService {
         embeddingTasks[noteId]?.cancel()
         embeddingTasks[noteId] = Task { [weak self] in
             guard let self, await embeddings.isAvailable(), let database else { return }
-            let body = MarkdownDocument(source: contents).body
+            let document = MarkdownDocument(source: contents)
+            // Same rule as NoteIndexer: a locked note's content is ciphertext, never embed it.
+            guard document.frontmatter?.values["locked"] != "true" else { return }
+            let body = document.body
             let chunks = EmbeddingChunker.chunks(from: body)
             guard !chunks.isEmpty, !Task.isCancelled else { return }
             guard let vectors = try? await embeddings.embed(chunks), !Task.isCancelled else { return }
@@ -1378,12 +1381,37 @@ final class VaultIndexService {
     /// BM25-ranked note ids for a user-typed query. Terms are quoted and
     /// prefix-matched so FTS5 operator characters can't break the query.
     func searchNoteIds(_ query: String) -> [String] {
-        let trimmed = query.trimmingCharacters(in: .whitespaces)
-        guard let database, !trimmed.isEmpty else { return [] }
-        let sanitized = trimmed.split(separator: " ")
-            .map { "\"\($0.replacingOccurrences(of: "\"", with: ""))\"*" }
-            .joined(separator: " ")
+        guard let database, let sanitized = FTSQuery.sanitized(query) else { return [] }
         return (try? database.searchNoteIds(matching: sanitized)) ?? []
+    }
+
+    /// BM25-ranked hits with body snippets for the Search tab (same sanitizing as `searchNoteIds`).
+    func searchHits(_ query: String, limit: Int = 50) -> [NoteSearchHit] {
+        guard let database, let sanitized = FTSQuery.sanitized(query) else { return [] }
+        return (try? database.searchHits(matching: sanitized, limit: limit)) ?? []
+    }
+
+    /// Meaning-ranked hits for the Search tab, from the stored chunk vectors. Empty when the on-device
+    /// model is unavailable or the query is under 3 characters. The cosine scan runs off the main actor.
+    func semanticHits(_ query: String, limit: Int = 8) async -> [NoteSearchHit] {
+        let trimmed = query.trimmingCharacters(in: .whitespaces)
+        guard let database, trimmed.count > 2, await embeddings.isAvailable(),
+              let vector = try? await embeddings.embed([trimmed]).first
+        else { return [] }
+        let locked = lockedNoteIds
+        let matches = await Task.detached(priority: .userInitiated) {
+            (try? database.semanticMatches(query: vector, limit: limit * 2)) ?? []
+        }.value
+        return matches
+            .filter { $0.score > 0.45 && !locked.contains($0.noteId) }
+            .prefix(limit)
+            .map { NoteSearchHit(noteId: $0.noteId, snippet: NoteSearchHit.excerpt($0.text), score: Double($0.score)) }
+    }
+
+    /// How many indexed notes have vectors. Cheap; (0, 0) before the database opens.
+    func semanticCoverage() -> (embedded: Int, total: Int) {
+        guard let database else { return (0, 0) }
+        return ((try? database.embeddedNoteCount()) ?? 0, (try? database.indexedNoteIds().count) ?? 0)
     }
 
     /// Master-list toggle: coordinated read → flip the source line (with

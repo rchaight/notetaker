@@ -263,7 +263,10 @@ public extension IndexDatabase {
     /// Returns noteIds ranked by their best-matching chunk.
     func semanticSearch(query: [Float], limit: Int = 10) throws -> [(noteId: String, score: Float)] {
         let rows = try queue.read { db in
-            try Row.fetchAll(db, sql: "SELECT noteId, embedding FROM noteChunk")
+            try Row.fetchAll(
+                db,
+                sql: "SELECT noteId, embedding FROM noteChunk WHERE noteId NOT IN (SELECT noteId FROM noteFTS WHERE body = '')"
+            )
         }
         var best: [String: Float] = [:]
         for row in rows {
@@ -283,7 +286,10 @@ public extension IndexDatabase {
     /// reach into GRDB itself.
     func semanticMatches(query: [Float], limit: Int = 10) throws -> [(noteId: String, score: Float, text: String)] {
         let rows = try queue.read { db in
-            try Row.fetchAll(db, sql: "SELECT noteId, text, embedding FROM noteChunk")
+            try Row.fetchAll(
+                db,
+                sql: "SELECT noteId, text, embedding FROM noteChunk WHERE noteId NOT IN (SELECT noteId FROM noteFTS WHERE body = '')"
+            )
         }
         var best: [String: (score: Float, text: String)] = [:]
         for row in rows {
