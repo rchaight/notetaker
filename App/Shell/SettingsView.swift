@@ -52,6 +52,7 @@ struct SettingsView: View {
     // Security
     @AppStorage("appLockEnabled") private var appLockEnabled = false
     @AppStorage("appLockGrace") private var appLockGrace = 60.0
+    @State private var appLockAuthPending = false
     // Vault
     @AppStorage(VaultRegistry.activeKey) private var activeVault = VaultRegistry.iCloudId
     @State private var showingVaultChooser = false
@@ -425,10 +426,6 @@ struct SettingsView: View {
         .formStyle(.grouped)
     }
 
-    /// One row of the Fonts section: a design picker, a size stepper, and a
-    /// reset that restores `resetDesign` (Monospaced for Source, System for
-    /// Live/Reading — the same defaults `migrateIfNeeded` seeds) + the
-    /// shared default size.
     /// Turning App Lock on is free; turning it off asks for the same
     /// authentication as unlocking. On the Mac, Settings opens with ⌘, even
     /// while the vault window is locked, and switching App Lock off there
@@ -447,15 +444,24 @@ struct SettingsView: View {
                     appLockEnabled = false
                     return
                 }
+                // One prompt at a time; the flag change also redraws the
+                // switch, so a cancelled prompt shows it on again.
+                guard !appLockAuthPending else { return }
+                appLockAuthPending = true
                 Task {
                     if await BiometricUnlock.authenticate(reason: "Turn off App Lock") {
                         appLockEnabled = false
                     }
+                    appLockAuthPending = false
                 }
             }
         )
     }
 
+    /// One row of the Fonts section: a design picker, a size stepper, and a
+    /// reset that restores `resetDesign` (Monospaced for Source, System for
+    /// Live/Reading — the same defaults `migrateIfNeeded` seeds) + the
+    /// shared default size.
     private func fontRow(
         _ label: String, design: Binding<String>, size: Binding<Double>, resetDesign: String
     ) -> some View {

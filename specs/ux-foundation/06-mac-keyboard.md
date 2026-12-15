@@ -268,7 +268,7 @@ gh pr checks                                                               # all
 grep -n 'case .italic: return key("i")$' App/Shell/ShellCommands.swift     # one hit
 grep -n "taskComplete, taskOpen, taskDueToday, taskDueTomorrow, taskDelete" App/Shell/ShellCommands.swift   # 1 hit, the case line (the scope switch writes `.taskComplete, .taskOpen, …` with dots, so it does not match)
 grep -n 'CommandMenu("Task")' App/Shell/ShellCommands.swift                # one hit
-grep -n "todoSelectionCount" App/Shell/ShellCommands.swift App/Todo/TodoView.swift | wc -l   # 4 (the bus property, the scope check, and the two publishes in TodoView)
+grep -n "todoSelectionCount" App/Shell/ShellCommands.swift App/Todo/TodoView.swift | wc -l   # 4 as A6 merged it (the bus property, the scope check, two TodoView publishes); 5 after A7 (a third publish in the count onChange)
 grep -n "commands: commands" App/Shell/AppShell.swift | wc -l              # 2 (Notes and To-Do)
 grep -n "performTaskCommand" App/Todo/TodoView.swift | wc -l               # 4 (definition, bus, key helper, delete command)
 grep -n "service.deleteTask" App/Todo/TodoView.swift | wc -l               # unchanged from main (A6 adds no delete call)

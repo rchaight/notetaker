@@ -23,6 +23,8 @@ struct TodoView: View {
     @State private var grouped: [SmartBucket: [TaskRecord]] = [:]
     @State private var subtaskProgress: [String: (done: Int, total: Int)] = [:]
     @State private var showingQuickAdd = false
+    /// Set by onAppear / onDisappear; the count onChange republishes it.
+    @State private var isOnScreen = false
     @State private var quickAddText = ""
     @State private var quickAddDestination = "Inbox.md"
     /// Things-style calm completion: rows strike + fade for a beat before
@@ -201,14 +203,22 @@ struct TodoView: View {
         .onChange(of: filterText) {
             refresh()
         }
-        .onAppear { publishTaskCommandState() }
+        .onAppear {
+            isOnScreen = true
+            publishTaskCommandState()
+        }
         .onDisappear {
+            isOnScreen = false
             commands.publish(\.todoTabVisible, false)
             commands.publish(\.todoSelectionCount, 0)
         }
-        // Count only: TodoView can stay alive behind another iOS tab, and a
-        // count change there must not mark the To-Do tab visible again.
+        // Republishes this view's own visibility, never a blanket `true`:
+        // TodoView can stay alive behind another iOS tab, and a count change
+        // there must not mark the To-Do tab visible. It still repairs a
+        // vault switch where the old view's onDisappear lands after the new
+        // view's onAppear.
         .onChange(of: commandTargets.count) {
+            commands.publish(\.todoTabVisible, isOnScreen)
             commands.publish(\.todoSelectionCount, commandTargets.count)
         }
         .onChange(of: commands.requestID) {
