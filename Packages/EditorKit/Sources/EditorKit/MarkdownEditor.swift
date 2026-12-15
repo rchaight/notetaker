@@ -169,6 +169,9 @@ struct EditorParseCache {
             scrollView.documentView = textView
             textView.importAttachments = importAttachments
             textView.delegate = context.coordinator
+            textView.linkMenuItems = { [weak coordinator = context.coordinator] index, view in
+                coordinator?.linkMenuItems(at: index, in: view) ?? []
+            }
             textView.allowsUndo = true
             textView.isRichText = false
             textView.usesFindBar = true
@@ -1218,11 +1221,14 @@ struct EditorParseCache {
 
             /// Right-click on a link, Source and Live alike: "Open Link" and
             /// "Copy Link" for a web link (`LinkHitTest`), or "Open “Note”"
-            /// for a `[[wikilink]]` (what ⌘-click does), above the standard
-            /// menu. Anywhere else the standard menu is unchanged.
-            public func textView(
-                _ view: NSTextView, menu: NSMenu, for _: NSEvent, at charIndex: Int
-            ) -> NSMenu? {
+            /// for a `[[wikilink]]` (what ⌘-click does). `MarkdownTextView`
+            /// puts these above the standard menu; an empty result leaves the
+            /// standard menu unchanged. `charIndex` comes from the same
+            /// point-to-index lookup ⌘-click uses, not from the
+            /// `textView(_:menu:for:at:)` delegate, whose index proved
+            /// unreliable on the TextKit 2 view (the user's right-click on a
+            /// wikilink showed no item while ⌘-click on it worked).
+            func linkMenuItems(at charIndex: Int, in view: NSTextView) -> [NSMenuItem] {
                 let source = view.string
                 var items: [NSMenuItem] = []
                 if onOpenWikilink != nil, let link = WikilinkHitTest.link(at: charIndex, in: source) {
@@ -1253,12 +1259,7 @@ struct EditorParseCache {
                         items.append(item)
                     }
                 }
-                guard !items.isEmpty else { return menu }
-                for (position, item) in items.enumerated() {
-                    menu.insertItem(item, at: position)
-                }
-                menu.insertItem(.separator(), at: items.count)
-                return menu
+                return items
             }
 
             @objc private func openWikilinkFromMenu(_ sender: NSMenuItem) {
