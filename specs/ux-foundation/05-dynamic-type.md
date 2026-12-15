@@ -108,7 +108,7 @@ public enum EditorTextScaling {
   }
   ```
 
-  `migrateToTextSizeRelative` runs once (flag key `fontSizesRelativeToTextSizeV1`, set to `true` at the end like `systemSizesMigrationKey`): for each of the three modes, if the stored size equals `Double(systemBodySize)` and `systemBodySize != referenceBodySize`, store `Double(referenceBodySize)`. Why: the old migration wrote "the body size at that launch" as the default. A phone that was at xLarge then has 19 stored; under the new model 19 would be scaled again (to 21). Resetting an untouched default to the reference keeps what the user sees. Any other value is the user's choice and stays. On the Mac the two sizes are equal and nothing is written except the flag.
+  `migrateToTextSizeRelative` runs once (flag key `fontSizesRelativeToTextSizeV1`, set to `true` at the end like `systemSizesMigrationKey`) and **first**, before the two older steps, so they only write values already relative to the reference. When `systemBodySize != referenceBodySize`, every stored size of the three modes becomes `clamp(round(stored × referenceBodySize ÷ systemBodySize))`. Why: sizes used to be absolute points, and under the new model a stored size is scaled again at display time. Converting every value keeps what the user sees: an untouched launch default (19 at xLarge) becomes the reference, and a chosen size (22 at xLarge) becomes 20, which displays as 22. *Amended 2026-12-15 by Robert's decision: the first version reset only untouched defaults, so chosen sizes grew after the update.* On the Mac the two sizes are equal and nothing is written except the flag.
 
 ### `MarkdownTheme.swift` and `ReadingStyle.swift`
 
@@ -191,7 +191,11 @@ Add to `EditorFontPreferencesTests.swift` (reuse its `DictionaryStore`):
 |---|---|
 | `maximumIsForty` | `EditorFontPreferences.maxSize == 40`; `clamp(99) == 40`; `clamp(36) == 36` |
 | `textSizeMigrationResetsAnUntouchedLaunchDefault` | store: `sourceFontDesign` "mono", `fontSizesMigratedToSystemV1` true, all three sizes 19.0; `migrateIfNeeded(store:, systemBodySize: 19, referenceBodySize: 17)` → all three 17.0 |
-| `textSizeMigrationKeepsChosenSizes` | same but `readingFontSize` 22.0 → stays 22.0 |
+| `textSizeMigrationConvertsChosenSizesSoTheyLookTheSame` | same but `readingFontSize` 22.0 → 20.0, and `effectiveSize(stored: 20, bodySize: 19, referenceBodySize: 17) == 22` |
+| `textSizeMigrationConvertsAChosenSizeBelowTheStandardTextSize` | `readingFontSize` 18.0, `systemBodySize: 15` → 20.0, displayed as 18 |
+| `textSizeMigrationClampsConvertedSizes` | `readingFontSize` 11.0, `systemBodySize: 23` → `minSize` |
+| `textSizeMigrationConvertsLiveBeforeTheLegacyCopy` | empty store but `editorFontSize` 19.0, `19 / 17` → Live, Source and Reading all 17.0 |
+| `textSizeMigrationLeavesAFreshInstallAtTheReference` | empty store → Live resolves to `defaultSize`, flag set |
 | `textSizeMigrationRunsOnce` | after the first run set `editorFontSize` 19.0 and run again with the same arguments → stays 19.0 |
 | `textSizeMigrationIsANoOpWhenSizesMatch` | sizes 13.0, `systemBodySize: 13, referenceBodySize: 13` → unchanged, flag `fontSizesRelativeToTextSizeV1` set |
 
@@ -219,7 +223,7 @@ Device checklist for Robert:
 - [ ] iPhone: open a note in Live mode, open Control Centre › Text Size and drag it: body, headings, code, tag pills and checkboxes resize while the note is on screen, without reopening it. Same in Source and Reading.
 - [ ] iPhone, Settings › Accessibility › Display & Text Size › Larger Text at AX3: the note is readable and scrolls; H1 is larger than body; typing still works and the caret stays in view.
 - [ ] iPhone at AX3: Settings › Editor shows the stored size (e.g. 17 pt) and the new caption; stepping it changes the note.
-- [ ] iPhone, if the text size was not the default before updating: after the update the note is the same size as before (migration), not larger.
+- [ ] iPhone, if the text size was not the default before updating: after the update the note is the same size as before (migration), not larger — including a size you had picked yourself.
 - [ ] iPhone at AX3: Quick Add shows the field, the destination picker and both buttons (pull the sheet up if needed).
 - [ ] iPhone at AX3: Calendar rows put the time above the title and nothing is clipped; at the default size the row looks as before. Expanded details line up with the title.
 - [ ] Editing a link on iPhone: the sheet fills its width; on the Mac it is still 260 pt wide.
