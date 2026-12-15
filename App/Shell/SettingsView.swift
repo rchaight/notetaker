@@ -372,6 +372,13 @@ struct SettingsView: View {
                 )
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                #if os(iOS)
+                    Text(
+                        "Sizes are for the standard text size. They grow and shrink with the system setting in Settings › Display & Brightness › Text Size (or Accessibility › Larger Text)."
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                #endif
             }
             Section("View mode") {
                 Picker("Default mode for notes", selection: $editorMode) {
