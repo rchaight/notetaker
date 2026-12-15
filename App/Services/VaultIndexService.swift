@@ -654,27 +654,53 @@ final class VaultIndexService {
         await rewriteTaskLine(task) { TaskLineRewriter.addingLabel($0, label: label) }
     }
 
-    /// Deletes the task's source line (swipe-delete). Drift-protected like
-    /// every outbound write: wrong anchor → reindex instead of destroying
-    /// an unrelated line.
-    func deleteTask(_ task: TaskRecord) async {
-        guard let root, let indexer else { return }
+    /// Deletes the task's source line and the lines nested under it. Drift-protected like
+    /// every outbound write: wrong anchor → reindex instead of destroying an unrelated line.
+    /// Returns a receipt for `restoreDeletedTask`, or nil when nothing was removed.
+    @discardableResult
+    func deleteTask(_ task: TaskRecord) async -> DeletedTask? {
+        guard let root, let indexer else { return nil }
         await beforeNoteMutation?(task.noteId)
         let url = root.appendingPathComponent(task.noteId)
-        guard let contents = try? await store.readString(at: url) else { return }
+        guard let contents = try? await store.readString(at: url) else { return nil }
         guard let line = TaskLineToggler.locate(
             contents: contents, anchorLine: task.line, expectedRawLine: task.rawLine
-        ) else {
+        ), let result = TaskLineRemoval.removing(contents, at: line) else {
             try? indexer.index(noteId: task.noteId, contents: contents, modifiedAt: nil)
             tasksVersion += 1
-            return
+            return nil
         }
-        let updated = TaskLineToggler.removingLine(contents, at: line)
-        try? await store.writeString(updated, to: url)
-        try? indexer.index(noteId: task.noteId, contents: updated, modifiedAt: nil)
+        do {
+            try await store.writeString(result.contents, to: url)
+        } catch {
+            return nil
+        }
+        try? indexer.index(noteId: task.noteId, contents: result.contents, modifiedAt: nil)
         knownMTimes[task.noteId] = nil
         tasksVersion += 1
         onNoteMutated?(task.noteId)
+        return DeletedTask(noteId: task.noteId, title: task.text, removed: result.removed)
+    }
+
+    /// Undo for `deleteTask`: writes the removed lines back into the note (same discipline as
+    /// every outbound write). The file is read fresh, so edits made since the delete are kept.
+    func restoreDeletedTask(_ deleted: DeletedTask) async -> TaskRestoreResult {
+        guard let root, let indexer else { return .failed }
+        await beforeNoteMutation?(deleted.noteId)
+        let url = root.appendingPathComponent(deleted.noteId)
+        guard let contents = try? await store.readString(at: url),
+              !ExportPolicy.looksLocked(contents) else { return .failed }
+        let result = TaskLineRemoval.restoring(contents, removed: deleted.removed)
+        do {
+            try await store.writeString(result.contents, to: url)
+        } catch {
+            return .failed
+        }
+        try? indexer.index(noteId: deleted.noteId, contents: result.contents, modifiedAt: nil)
+        knownMTimes[deleted.noteId] = nil
+        tasksVersion += 1
+        onNoteMutated?(deleted.noteId)
+        return .restored(result.placement)
     }
 
     /// "Blocked by": gives `target` a ^block-id when needed and appends
@@ -1479,4 +1505,18 @@ struct LinkRewriteReport: Equatable {
     var updated: [LinkRewriteRow]
     var skipped: [LinkRewriteRow]
     var failed: [LinkRewriteFailure]
+}
+
+/// What `deleteTask` removed; hand it to `restoreDeletedTask` to undo. In memory only —
+/// the note file is the truth before and after.
+struct DeletedTask: Equatable, Sendable {
+    let noteId: String
+    let title: String
+    let removed: RemovedLines
+}
+
+enum TaskRestoreResult: Equatable, Sendable {
+    case restored(TaskLineRemoval.Placement)
+    /// The note is gone, locked, or could not be written. Nothing was changed.
+    case failed
 }
