@@ -85,7 +85,8 @@ import Testing
     }
 
     @Test func prefixRunsThroughTheTaskToken() {
-        let text = "- [ ] task\n  10. ten\n"
+        // The blank line matters: "10." cannot interrupt a paragraph (CommonMark).
+        let text = "- [ ] task\n\n  10. ten\n"
         let ns = text as NSString
         let found = lines(text)
         #expect(found.count == 2)
