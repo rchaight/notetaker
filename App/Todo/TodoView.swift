@@ -2,6 +2,9 @@ import DesignKit
 import IndexKit
 import SwiftUI
 import TaskEngine
+#if os(macOS)
+    import AppKit
+#endif
 
 /// The master To-Do tab: every inline `- [ ]` across the vault, live,
 /// grouped into Overdue / Today / Upcoming / Inbox. Checking a row edits
@@ -11,6 +14,10 @@ struct TodoView: View {
     var extrasStore = TaskExtrasStore()
     /// Ribbon signal: each increment opens the Quick Add sheet.
     var quickAddSignal = 0
+    /// Shell-owned so other surfaces can host the same toast; this view hosts it here.
+    var undoCenter = UndoCenter()
+    /// The menu-bar / palette command bus; this view performs the Task commands.
+    var commands = ShellCommandBus()
     /// Jump to the task's source note (noteId, line) — wired by AppShell.
     var openNote: (String, Int?) -> Void = { _, _ in }
     @State private var grouped: [SmartBucket: [TaskRecord]] = [:]
@@ -27,6 +34,8 @@ struct TodoView: View {
     @State private var somedayTasks: [TaskRecord] = []
     @State private var somedayExpanded = false
     @State private var selectedTaskIds: Set<String> = []
+    /// A multi-task delete waiting for the confirmation dialog.
+    @State private var pendingBatchDelete: [TaskRecord] = []
     @State private var detailTaskId: String?
     /// Explicit multi-select mode (the ⌘-click path was undiscoverable,
     /// and single-click now opens task details).
@@ -48,10 +57,6 @@ struct TodoView: View {
             case .comfortable: 4
             case .relaxed: 9
             }
-        }
-
-        var textFont: Font {
-            self == .compact ? .callout : .body
         }
 
         var showsMetaLine: Bool {
@@ -136,6 +141,33 @@ struct TodoView: View {
                         .help("Completed tasks by day")
                     }
                 }
+                .undoToast(undoCenter)
+                .confirmationDialog(
+                    "Delete \(pendingBatchDelete.count) tasks?",
+                    isPresented: Binding(
+                        get: { !pendingBatchDelete.isEmpty },
+                        set: {
+                            if !$0 {
+                                pendingBatchDelete = []
+                            }
+                        }
+                    ),
+                    titleVisibility: .visible
+                ) {
+                    Button("Delete \(pendingBatchDelete.count) Tasks", role: .destructive) {
+                        let tasks = pendingBatchDelete
+                        pendingBatchDelete = []
+                        performDelete(tasks)
+                    }
+                    Button("Cancel", role: .cancel) {
+                        pendingBatchDelete = []
+                    }
+                } message: {
+                    Text(
+                        "Their lines, and anything nested under them, are removed from your notes. "
+                            + "You can undo for a few seconds afterwards."
+                    )
+                }
         }
         .sheet(isPresented: $showingQuickAdd) {
             quickAddSheet
@@ -168,6 +200,17 @@ struct TodoView: View {
         }
         .onChange(of: filterText) {
             refresh()
+        }
+        .onAppear { publishTaskCommandState() }
+        .onDisappear {
+            commands.publish(\.todoTabVisible, false)
+            commands.publish(\.todoSelectionCount, 0)
+        }
+        .onChange(of: commandTargets.count) { publishTaskCommandState() }
+        .onChange(of: commands.requestID) {
+            guard commands.todoTabVisible,
+                  let command = commands.pending, command.scope == .todoSelection else { return }
+            performTaskCommand(command)
         }
     }
 
@@ -373,25 +416,24 @@ struct TodoView: View {
         case .list:
             taskList
         case .board:
-            TaskBoardView(
-                grouped: grouped,
-                subtaskProgress: subtaskProgress,
-                onComplete: { task in Task { await service.toggle(task) } },
-                onReschedule: { task, due in Task { await service.reschedule(task, due: due) } }
-            )
+            TaskBoardView(grouped: grouped, subtaskProgress: subtaskProgress, actions: alternateViewActions)
         case .agenda:
-            TaskAgendaView(
-                tasks: allFilteredTasks,
-                onComplete: { task in Task { await service.toggle(task) } },
-                onReschedule: { task, due in Task { await service.reschedule(task, due: due) } }
-            )
+            TaskAgendaView(tasks: allFilteredTasks, actions: alternateViewActions)
         case .matrix:
-            TaskMatrixView(tasks: allFilteredTasks) { task in
-                Task { await service.toggle(task) }
-            }
+            TaskMatrixView(tasks: allFilteredTasks, actions: alternateViewActions)
         case .log:
             logbook
         }
+    }
+
+    private var alternateViewActions: TaskRow.Actions {
+        TaskRow.Actions(
+            toggle: { task in Task { await service.toggle(task) } },
+            open: { openDetail($0) },
+            openInNote: { openNote($0.noteId, $0.line) },
+            reschedule: { task, due in Task { await service.reschedule(task, due: due) } },
+            delete: { deleteTasks([$0]) }
+        )
     }
 
     private var taskList: some View {
@@ -452,6 +494,14 @@ struct TodoView: View {
                 batchBar
             }
         }
+        #if os(macOS)
+        // A6 focus-scoped keys. Fallbacks if the device check shows a key not arriving:
+        // Space/Return -> delete these two lines and `handleListKey` (⌘↩ / ⌘O remain);
+        // ⌫ -> replace `.onDeleteCommand` with `.onKeyPress(.delete) { handleListKey(.taskDelete) }`.
+        .onKeyPress(.space) { handleListKey(.taskComplete) }
+        .onKeyPress(.return) { handleListKey(.taskOpen) }
+        .onDeleteCommand { performTaskCommand(.taskDelete) }
+        #endif
     }
 
     private func toggleSelection(_ id: String) {
@@ -494,9 +544,7 @@ struct TodoView: View {
                 }
             }
             Button("Delete", systemImage: "trash", role: .destructive) {
-                let targets = batchableTasks.filter { selectedTaskIds.contains($0.id) }
-                selectedTaskIds = []
-                deleteTasks(targets)
+                deleteTasks(batchableTasks.filter { selectedTaskIds.contains($0.id) })
             }
             Spacer()
             Button("Done") {
@@ -519,13 +567,106 @@ struct TodoView: View {
         }
     }
 
-    /// The one way tasks are deleted from this view (row menu, swipe, batch bar).
+    /// The one way tasks are deleted from this view (row menu, swipe, batch bar, keyboard).
+    /// More than one asks first; every delete offers Undo.
     private func deleteTasks(_ tasks: [TaskRecord]) {
+        guard !tasks.isEmpty else { return }
+        if tasks.count > 1 {
+            pendingBatchDelete = tasks
+        } else {
+            performDelete(tasks)
+        }
+    }
+
+    private func performDelete(_ tasks: [TaskRecord]) {
+        // Bottom-up inside each note, so an earlier delete never shifts a later task's line.
+        let ordered = tasks.sorted { ($0.noteId, $0.line) > ($1.noteId, $1.line) }
+        selectedTaskIds.subtract(tasks.map(\.id))
         Task {
-            for task in tasks {
-                await service.deleteTask(task)
+            var deleted: [DeletedTask] = []
+            for task in ordered {
+                if let receipt = await service.deleteTask(task) {
+                    deleted.append(receipt)
+                }
+            }
+            guard !deleted.isEmpty else {
+                undoCenter.show(
+                    "Couldn't delete: the note changed. Try again.",
+                    systemImage: "exclamationmark.triangle", isError: true
+                )
+                return
+            }
+            undoCenter.show(
+                Self.deletedMessage(deleted, requested: tasks.count),
+                systemImage: "trash", actionTitle: "Undo"
+            ) {
+                await restoreDeleted(deleted)
             }
         }
+    }
+
+    /// Last deleted, first restored: each receipt's index is valid again once the ones
+    /// deleted after it are back.
+    private func restoreDeleted(_ deleted: [DeletedTask]) async {
+        var failed: [DeletedTask] = []
+        var appended = 0
+        for item in deleted.reversed() {
+            switch await service.restoreDeletedTask(item) {
+            case .restored(.appended): appended += 1
+            case .restored: break
+            case .failed: failed.append(item)
+            }
+        }
+        if !failed.isEmpty {
+            let retry = Array(failed.reversed())
+            undoCenter.show(
+                Self.restoreFailedMessage(failed.count),
+                systemImage: "exclamationmark.triangle", actionTitle: "Try Again", isError: true
+            ) {
+                await restoreDeleted(retry)
+            }
+        } else {
+            undoCenter.show(
+                Self.restoredMessage(deleted, appended: appended), systemImage: "arrow.uturn.backward"
+            )
+        }
+    }
+
+    private static func quotedTitle(_ item: DeletedTask) -> String {
+        let title = item.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        return "\u{201C}\(title.isEmpty ? "untitled task" : title)\u{201D}"
+    }
+
+    private static func deletedMessage(_ deleted: [DeletedTask], requested: Int) -> String {
+        if deleted.count == 1, let item = deleted.first {
+            let nested = item.removed.lines.count - 1
+            if nested > 0 {
+                return "Deleted \(quotedTitle(item)) and \(nested) nested line\(nested == 1 ? "" : "s")"
+            }
+            return "Deleted \(quotedTitle(item))"
+        }
+        if deleted.count < requested {
+            return "Deleted \(deleted.count) of \(requested) tasks"
+        }
+        return "Deleted \(deleted.count) tasks"
+    }
+
+    private static func restoredMessage(_ deleted: [DeletedTask], appended: Int) -> String {
+        if deleted.count == 1, let item = deleted.first {
+            if appended > 0 {
+                return "Restored. The note had changed, so the task is at the end of it."
+            }
+            return "Restored \(quotedTitle(item))"
+        }
+        if appended > 0 {
+            return "Restored \(deleted.count) tasks. \(appended) went to the end of their notes "
+                + "because the notes had changed."
+        }
+        return "Restored \(deleted.count) tasks"
+    }
+
+    private static func restoreFailedMessage(_ count: Int) -> String {
+        "Couldn't restore \(count) task\(count == 1 ? "" : "s"): the note is missing or locked."
     }
 
     /// Things-style Logbook: completed tasks grouped by day, newest first.
@@ -536,25 +677,17 @@ struct TodoView: View {
             .sorted { $0.key > $1.key }
         return List {
             ForEach(byDay, id: \.0) { day, tasks in
-                Section(day) {
+                Section(DueDateText.dayHeading(iso: day) ?? day) {
                     ForEach(tasks) { task in
-                        HStack(spacing: 10) {
-                            Button {
-                                Task { await service.toggle(task) }
-                            } label: {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .foregroundStyle(.green)
-                            }
-                            .buttonStyle(.plain)
-                            .help("Reopen")
-                            Text(task.text)
-                                .strikethrough()
-                                .foregroundStyle(.secondary)
-                            Spacer()
-                            Text(noteName(task.noteId))
-                                .font(.caption)
-                                .foregroundStyle(.tertiary)
-                        }
+                        TaskRow(
+                            task: task,
+                            style: .completed,
+                            noteName: noteName(task.noteId),
+                            actions: TaskRow.Actions(
+                                toggle: { task in Task { await service.toggle(task) } },
+                                openInNote: { openNote($0.noteId, $0.line) }
+                            )
+                        )
                     }
                 }
             }
@@ -673,132 +806,59 @@ struct TodoView: View {
     }
 
     private func subtaskRow(_ subtask: TaskRecord) -> some View {
-        HStack(spacing: 8) {
-            Button {
-                Task { await service.toggle(subtask) }
-            } label: {
-                Image(systemName: "circle")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            }
-            .buttonStyle(.plain)
-            .help("Complete subtask")
-            Text(displayText(subtask))
-                .font(.callout)
-                .foregroundStyle(subtask.text.isEmpty ? .tertiary : .secondary)
-                .italic(subtask.text.isEmpty)
-                .contentShape(Rectangle())
-                .onTapGesture { openDetail(subtask) }
-            Spacer()
-        }
+        TaskRow(
+            task: subtask,
+            style: .subtask,
+            actions: TaskRow.Actions(
+                toggle: { task in Task { await service.toggle(task) } },
+                open: { openDetail($0) }
+            )
+        )
         .padding(.leading, 34)
         .selectionDisabled(true)
     }
 
-    private func displayText(_ task: TaskRecord) -> String {
-        task.text.isEmpty ? "(untitled task)" : task.text
-    }
-
     private func row(_ task: TaskRecord) -> some View {
-        let completing = completingIds.contains(task.id)
         let selected = selectedTaskIds.contains(task.id)
-        return HStack(alignment: .firstTextBaseline, spacing: 10) {
-            if selectionMode {
-                Button {
-                    toggleSelection(task.id)
-                } label: {
-                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                        .font(.title3)
-                        .foregroundStyle(selected ? Color.accentColor : Color.secondary)
-                }
-                .buttonStyle(.plain)
-                .help(selected ? "Deselect" : "Select")
-            } else {
-                Button {
-                    completeWithFade(task)
-                } label: {
-                    Image(systemName: completing ? "checkmark.circle.fill" : "circle")
-                        .font(.title3)
-                        .foregroundStyle(completing ? Color.secondary : DS.Palette.priority(task.priority).fill)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Complete task")
-                .help("Complete task")
-                .disabled(completing)
-            }
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text(displayText(task))
-                    .font(density.textFont)
-                    .foregroundStyle(task.text.isEmpty ? .tertiary : .primary)
-                    .italic(task.text.isEmpty)
-                    .strikethrough(completing)
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        if selectionMode {
-                            toggleSelection(task.id)
-                        } else {
-                            openDetail(task)
-                        }
-                    }
-                    .help(selectionMode ? "Toggle selection" : "Open task details")
-                if density.showsMetaLine {
-                    metaLine(task)
-                }
-            }
-        }
-        .padding(.vertical, density.rowPadding)
-        .opacity(completing ? 0.45 : 1)
+        return TaskRow(
+            task: task,
+            style: .list,
+            labels: taskLabels[task.id] ?? [],
+            progress: subtaskProgress[task.id],
+            noteName: noteName(task.noteId),
+            isCompleting: completingIds.contains(task.id),
+            isSelected: selectionMode ? selected : nil,
+            usesCompactFont: density == .compact,
+            showsMeta: density.showsMetaLine,
+            verticalPadding: density.rowPadding,
+            menuExtras: AnyView(moveToProjectMenu(task)),
+            actions: TaskRow.Actions(
+                toggle: { completeWithFade($0) },
+                open: { openDetail($0) },
+                openInNote: { openNote($0.noteId, $0.line) },
+                reschedule: { task, due in Task { await service.reschedule(task, due: due) } },
+                delete: { deleteTasks([$0]) },
+                select: { toggleSelection($0.id) }
+            )
+        )
         .listRowBackground(
             selectionMode && selected ? DS.Colors.selectedFill : Color.clear
         )
-        .contextMenu {
-            Button("Open Details", systemImage: "rectangle.expand.vertical") {
-                openDetail(task)
-            }
-            Button("Open in Note", systemImage: "arrow.up.right.square") {
-                openNote(task.noteId, task.line)
-            }
-            Menu("Move to Project") {
-                ForEach(service.projects().filter { $0.id != task.noteId }, id: \.id) { project in
-                    Button(project.title) {
-                        Task { _ = await service.moveTask(task, toNote: project.id) }
-                    }
-                }
-                Divider()
-                if task.noteId != "Inbox.md" {
-                    Button("Inbox") {
-                        Task { _ = await service.moveTask(task, toNote: "Inbox.md") }
-                    }
+    }
+
+    private func moveToProjectMenu(_ task: TaskRecord) -> some View {
+        Menu("Move to Project") {
+            ForEach(service.projects().filter { $0.id != task.noteId }, id: \.id) { project in
+                Button(project.title) {
+                    Task { _ = await service.moveTask(task, toNote: project.id) }
                 }
             }
-            Button("Snooze to Tomorrow", systemImage: "moon.zzz") {
-                Task { await service.reschedule(task, due: Self.tomorrowISO()) }
+            Divider()
+            if task.noteId != "Inbox.md" {
+                Button("Inbox") {
+                    Task { _ = await service.moveTask(task, toNote: "Inbox.md") }
+                }
             }
-            Button("Delete Task", systemImage: "trash", role: .destructive) {
-                deleteTasks([task])
-            }
-        }
-        .swipeActions(edge: .leading, allowsFullSwipe: true) {
-            Button {
-                completeWithFade(task)
-            } label: {
-                Label("Complete", systemImage: "checkmark.circle.fill")
-            }
-            .tint(.green)
-        }
-        .swipeActions(edge: .trailing) {
-            Button(role: .destructive) {
-                deleteTasks([task])
-            } label: {
-                Label("Delete", systemImage: "trash")
-            }
-            Button {
-                Task { await service.reschedule(task, due: Self.tomorrowISO()) }
-            } label: {
-                Label("Tomorrow", systemImage: "moon.zzz")
-            }
-            .tint(.orange)
         }
     }
 
@@ -819,29 +879,79 @@ struct TodoView: View {
         return formatter.string(from: tomorrow)
     }
 
-    private func metaLine(_ task: TaskRecord) -> some View {
-        HStack(spacing: 8) {
-            if let due = task.dueDate {
-                Label(due, systemImage: "calendar")
-            }
-            if let start = task.startDate {
-                Label("from \(start)", systemImage: "hourglass")
-            }
-            PriorityChip(priority: task.priority)
-            LabelChips(labels: taskLabels[task.id] ?? [])
-            MeetingChip(assignee: task.assignee, kind: task.kind)
-            if let progress = subtaskProgress[task.id] {
-                Label("\(progress.done)/\(progress.total)", systemImage: "checklist")
-                    .foregroundStyle(progress.done == progress.total ? .green : .secondary)
-            }
-            Text(noteName(task.noteId))
-                .lineLimit(1)
-        }
-        .font(.caption)
-        .foregroundStyle(.secondary)
-    }
-
     private func noteName(_ noteId: String) -> String {
         URL(fileURLWithPath: noteId).deletingPathExtension().lastPathComponent
+    }
+
+    // MARK: - Task-menu commands (A6)
+
+    /// The selected tasks a Task-menu command acts on. Empty outside the list
+    /// view and while Quick Add is up, so the menu disables itself.
+    private var commandTargets: [TaskRecord] {
+        guard viewMode == .list, !showingQuickAdd else { return [] }
+        return batchableTasks.filter { selectedTaskIds.contains($0.id) }
+    }
+
+    private func publishTaskCommandState() {
+        commands.publish(\.todoTabVisible, true)
+        commands.publish(\.todoSelectionCount, commandTargets.count)
+    }
+
+    private func performTaskCommand(_ command: ShellCommand) {
+        #if os(macOS)
+            // The menu bar is global. Skip when the Task window or Settings is key;
+            // a sheet (the command palette) or the vault window may send.
+            if let key = NSApp.keyWindow, !key.isSheet, key.titleVisibility != .hidden {
+                return
+            }
+        #endif
+        let targets = commandTargets
+        guard !targets.isEmpty else { return }
+        switch command {
+        case .taskComplete: completeTasks(targets)
+        case .taskOpen:
+            if targets.count == 1 {
+                openDetail(targets[0])
+            }
+        case .taskDueToday: rescheduleTasks(targets, due: Self.todayISO())
+        case .taskDueTomorrow: rescheduleTasks(targets, due: Self.tomorrowISO())
+        case .taskDelete: deleteTasks(targets)
+        default: break
+        }
+    }
+
+    #if os(macOS)
+        private func handleListKey(_ command: ShellCommand) -> KeyPress.Result {
+            let count = commandTargets.count
+            guard command == .taskOpen ? count == 1 : count > 0 else { return .ignored }
+            performTaskCommand(command)
+            return .handled
+        }
+    #endif
+
+    /// Fade all, then write one at a time: two toggles in the same note must
+    /// not overlap (same rule as `batch`).
+    private func completeTasks(_ tasks: [TaskRecord]) {
+        let pending = tasks.filter { !completingIds.contains($0.id) }
+        guard !pending.isEmpty else { return }
+        withAnimation(.easeOut(duration: 0.15)) {
+            completingIds.formUnion(pending.map(\.id))
+        }
+        selectedTaskIds.subtract(pending.map(\.id))
+        Task {
+            try? await Task.sleep(for: .milliseconds(400))
+            for task in pending {
+                await service.toggle(task)
+                completingIds.remove(task.id)
+            }
+        }
+    }
+
+    private func rescheduleTasks(_ tasks: [TaskRecord], due: String) {
+        Task {
+            for task in tasks {
+                await service.reschedule(task, due: due)
+            }
+        }
     }
 }

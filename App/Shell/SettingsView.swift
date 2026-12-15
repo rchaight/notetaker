@@ -327,6 +327,11 @@ struct SettingsView: View {
                     shortcutRow("⇧⌘D", "Today's daily note")
                     shortcutRow("⌘F", "Find in note")
                     shortcutRow("⌘/", "Toggle markdown source")
+                    shortcutRow("⌘I", "Italic")
+                    shortcutRow("⌘↩", "Complete selected to-do")
+                    shortcutRow("⌘T  ⌥⌘T", "Due today / tomorrow")
+                    shortcutRow("⌘O", "Open to-do details")
+                    shortcutRow("⌫", "Delete selected to-do")
                     shortcutRow("⌃⌥⌘N", "Quick capture from anywhere")
                 }
             #endif

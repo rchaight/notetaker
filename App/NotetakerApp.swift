@@ -1,3 +1,4 @@
+import DesignKit
 import EditorKit
 import SwiftUI
 
@@ -11,6 +12,8 @@ struct NotetakerApp: App {
     /// Menu-bar commands (macOS) and the views that perform them. Owned here
     /// because the shell is rebuilt on a vault switch and the menu must not be.
     @State private var commands = ShellCommandBus()
+    /// The Undo toast's state; owned here for the same reason as `commands`.
+    @State private var undoCenter = UndoCenter()
 
     init() {
         // Dev builds change toolbars between installs; restoring a stale
@@ -55,7 +58,8 @@ struct NotetakerApp: App {
                 indexService: indexService,
                 notesModel: notesModel,
                 extrasStore: extrasStore,
-                commands: commands
+                commands: commands,
+                undoCenter: undoCenter
             )
             .id(activeVault)
         }

@@ -69,7 +69,7 @@ public enum TaskLineRemoval {
 
 `removing`: `var lines = splitLines(contents)`; range = `includingNestedBlock ? blockRange(in: lines, at: line) : line ..< line + 1`; record `before = range.lowerBound > 0 ? lines[range.lowerBound - 1] : nil`, `after = range.upperBound < lines.count ? lines[range.upperBound] : nil`; `lines.removeSubrange(range)`; return `lines.joined(separator: "\n")`.
 
-`restoring` — the drift rules, in order (`lines = contents.isEmpty ? [] : splitLines(contents)`; a position `p` **fits** when `0 <= p <= lines.count`, and (`before == nil` ? `p == 0` : `p > 0 && lines[p - 1] == before`), and (`after == nil` ? `p == lines.count` : `p < lines.count && lines[p] == after`)):
+`restoring` — the drift rules, in order (`lines = splitLines(contents)`, except that an empty `contents` is `[""]` when `before == ""` or `after == ""` and `[]` otherwise — amended after the A4 review, whose fuzz showed `[]` dropped a trailing newline or leading blank line when the delete emptied the note; a position `p` **fits** when `0 <= p <= lines.count`, and (`before == nil` ? `p == 0` : `p > 0 && lines[p - 1] == before`), and (`after == nil` ? `p == lines.count` : `p < lines.count && lines[p] == after`)):
 
 1. `removed.index` fits → insert there → `.original`. (The note is as the delete left it, or changed elsewhere.)
 2. Otherwise collect every `p` that fits. If there is at least one, take the one nearest to `removed.index` (ties → the lower) → `.relocated`. (Lines were added or removed above; the neighbours are still adjacent.)
@@ -330,7 +330,7 @@ No app-level test exists for `VaultIndexService`; its two functions are the writ
 
 ```
 gh pr checks                                                     # all three jobs pass (linux-packages runs TaskLineRemovalTests)
-grep -c "@Test" Packages/MarkdownKit/Tests/MarkdownKitTests/TaskLineRemovalTests.swift   # 16
+grep -c "@Test" Packages/MarkdownKit/Tests/MarkdownKitTests/TaskLineRemovalTests.swift   # 18 (16 + the two empty-note round trips)
 grep -n "^import" Packages/MarkdownKit/Sources/MarkdownKit/TaskLineRemoval.swift         # only: import Foundation
 grep -n "func deleteTask\|func restoreDeletedTask" App/Services/VaultIndexService.swift   # one line each
 grep -n "service.deleteTask" App/Todo/TodoView.swift             # exactly one hit, inside performDelete
