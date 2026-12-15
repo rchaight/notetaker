@@ -59,10 +59,17 @@ public extension DS {
             DS.dynamicColor(light: chipBackground(dark: false), dark: chipBackground(dark: true))
         }
 
-        /// For TextKit (EditorKit).
+        /// For TextKit (EditorKit). One shared instance per hue: an unnamed
+        /// dynamic colour compares and describes by identity, so a fresh one
+        /// per call makes every restyle look like a colour change.
         public var platformChipText: DSPlatformColor {
-            DS.dynamicPlatformColor(light: chipText(dark: false), dark: chipText(dark: true))
+            Self.platformChipTextCache[self]!
         }
+
+        private nonisolated(unsafe) static let platformChipTextCache: [Hue: DSPlatformColor] =
+            Dictionary(uniqueKeysWithValues: allCases.map { hue in
+                (hue, DS.dynamicPlatformColor(light: hue.chipText(dark: false), dark: hue.chipText(dark: true)))
+            })
     }
 
     enum Palette {

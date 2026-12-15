@@ -2,6 +2,14 @@
 import Testing
 
 struct PaletteTests {
+    /// EditorKit's incremental restyle compares attributes against a full
+    /// restyle; a new colour instance per call would never compare equal.
+    @Test func platformChipTextIsStablePerHue() {
+        for hue in DS.Hue.allCases {
+            #expect(hue.platformChipText === hue.platformChipText)
+        }
+    }
+
     @Test func priorityHues() {
         #expect(DS.Palette.priority(1) == .red)
         #expect(DS.Palette.priority(2) == .orange)
