@@ -356,16 +356,19 @@ The approved text routes the link while locked and relies on the user unlocking 
 *Recommended (in 04 §E):* `route` parks the link in `pendingDeepLink` whenever `locked` is true; `unlock()` gains one call, `deliverPendingDeepLinkAfterMount()`, which routes the parked link 120 ms after `locked = false` from an unstructured `Task` (`unlock()` can run inside `lockScreen`'s own `.task`, which is cancelled when the lock screen leaves the tree; a structured sleep there would return at once). `onOpenURL` sits on `body`'s outer chain so it fires while locked. This is the only Track B edit to A3's lock code: two lines in `unlock()` plus one private function; `lock()`, `lockScreen` and the launch-lock task are untouched. Cost: nothing is visible until Face ID succeeds, which is the point of the lock.
 *Alternative:* route tab-only links (`today`, `tasks`) immediately and park the rest. Rejected as two code paths for no visible difference.
 *Needs:* the orchestrator's yes before B04 builds §E (wave 4, so there is time), and the A3 critic's eye on the `unlock()` change.
+*Decided 2026-12-15 (orchestrator):* accepted as written in 04 §E. The 120 ms matches `show(_:thenSignal:)`'s existing delay for the same reason (a tab ignores the signal value it is first built with), so there is one pattern, not two. B04's critic reviews the `unlock()` change against A3's invariant.
 
 **C2 — "warm resume keeps the tab and navigation" vs. a resume that locks (06 §3; 01 task detail; 03 `dayOffset`).**
 With App Lock on and the grace period passed, the shell is rebuilt on unlock. `selectedTab` and `browseDestination` survive (state on `AppShell`); a pushed list, an open sheet, Today's day offset, the Search query, a half-typed Quick Add and **unsaved task-detail edits** do not. 01's discard guard (`interactiveDismissDisabled(isDirty)`, "Discard changes?") cannot stop a lock from tearing the sheet down, and should not.
 *Recommended:* accept; the lock wins. It is what A3 already does to the Settings sheet and to today's task-detail sheet; 06 §3, 01 and 03 now say so, and the overview's phone checklist has a line for it. No code.
 *Alternative, if Robert minds losing edits:* persist a draft of the task-detail form across a lock — a new feature, not Track B.
+*Decided 2026-12-15 (orchestrator):* accepted; the lock wins. Reported to Robert with the Track B start.
 
 **C3 — widget check-off while the app is locked (04 §C3, §E, acceptance 3).**
 04 completes a task from the widget "with the app locked" through `TaskCompletion.inAppHandler` → `VaultIndexService.toggle`. The handler is registered in the service-start `.task` on the outer chain, so it works while locked; no vault content is shown, but a vault write happens without an unlock, from a Home Screen widget that already shows the task's text regardless of App Lock (that part predates Track B).
 *Recommended:* keep as approved. A3's invariant is about what is displayed and reachable inside the app; the widget is outside it, and the write is the same single, drift-guarded line edit. Flagged because "App Lock on" could reasonably be read as "no changes without unlocking".
 *Alternative:* when `locked`, the handler returns false and the intent falls through to the headless path — the same write by another route, so it adds nothing; or the widget hides task text while App Lock is on, which is a Track C3 decision.
+*Decided 2026-12-15 (orchestrator):* keep as approved; reported to Robert with the Track B start, since "App Lock on" could reasonably be read the other way.
 
 ### §15.4 Track A components: gaps and notes
 
