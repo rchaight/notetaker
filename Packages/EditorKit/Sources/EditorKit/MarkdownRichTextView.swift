@@ -289,6 +289,23 @@ import UniformTypeIdentifiers
     public final class MarkdownUITextView: UITextView {
         /// nil = image import off (the default until the app wires it).
         public var importAttachments: (([AttachmentDrop]) async -> [String])?
+        /// Shift-Tab from a hardware keyboard; the editor wires it to the
+        /// structure-aware outdent.
+        public var onOutdent: (@MainActor () -> Void)?
+
+        override public var keyCommands: [UIKeyCommand]? {
+            var commands = super.keyCommands ?? []
+            let outdent = UIKeyCommand(
+                input: "\t", modifierFlags: .shift, action: #selector(outdentFromKeyboard)
+            )
+            outdent.wantsPriorityOverSystemBehavior = true
+            commands.append(outdent)
+            return commands
+        }
+
+        @objc private func outdentFromKeyboard() {
+            onOutdent?()
+        }
 
         // MARK: - Paste decision ladder
 

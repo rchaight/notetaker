@@ -1037,12 +1037,12 @@ struct EditorParseCache {
                     ) {
                         return true
                     }
-                    if let edit = MarkdownEditing.indentListItems(
-                        in: textView.string,
-                        selection: selection,
-                        outdent: false
-                    ) {
-                        return apply(edit)
+                    switch ListIndentation.indent(in: textView.string, selection: selection) {
+                    case let .edit(edit): return apply(edit)
+                    case .refused:
+                        NSSound.beep()
+                        return true
+                    case .notApplicable: break
                     }
                 case #selector(NSResponder.insertBacktab(_:)):
                     if inTable, tableMove(
@@ -1050,12 +1050,12 @@ struct EditorParseCache {
                     ) {
                         return true
                     }
-                    if let edit = MarkdownEditing.indentListItems(
-                        in: textView.string,
-                        selection: selection,
-                        outdent: true
-                    ) {
-                        return apply(edit)
+                    switch ListIndentation.outdent(in: textView.string, selection: selection) {
+                    case let .edit(edit): return apply(edit)
+                    case .refused:
+                        NSSound.beep()
+                        return true
+                    case .notApplicable: break
                     }
                 default:
                     break
@@ -1372,6 +1372,10 @@ struct EditorParseCache {
             let textView = MarkdownUITextView(usingTextLayoutManager: true)
             textView.importAttachments = importAttachments
             textView.delegate = context.coordinator
+            textView.onOutdent = { [weak coordinator = context.coordinator, weak textView] in
+                guard let coordinator, let textView else { return }
+                coordinator.performIndent(outdent: true, on: textView)
+            }
             textView.smartQuotesType = .no
             textView.smartDashesType = .no
             textView.writingToolsBehavior = .complete
@@ -1596,15 +1600,37 @@ struct EditorParseCache {
                 scheduleRestyle(textView)
             }
 
+            /// Tab / Shift-Tab (hardware keyboard): the structure-aware indent.
+            /// A refusal is silent on iOS.
+            @discardableResult
+            func performIndent(outdent: Bool, on textView: UITextView) -> IndentOutcome {
+                let full = textView.text ?? ""
+                let selection = textView.selectedRange
+                let outcome = outdent
+                    ? ListIndentation.outdent(in: full, selection: selection)
+                    : ListIndentation.indent(in: full, selection: selection)
+                if case let .edit(edit) = outcome {
+                    textView.textStorage.replaceCharacters(in: edit.range, with: edit.replacement)
+                    textView.selectedRange = edit.selection
+                    restyle(textView)
+                    Task { @MainActor in text.wrappedValue = textView.text }
+                }
+                return outcome
+            }
+
             public func textView(
                 _ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText replacement: String
             ) -> Bool {
+                if replacement == "\t" {
+                    switch performIndent(outdent: false, on: textView) {
+                    case .edit, .refused: return false
+                    case .notApplicable: return true
+                    }
+                }
                 let full = textView.text ?? ""
                 let edit: EditResult? = switch replacement {
                 case "\n" where range.length == 0:
                     MarkdownEditing.newlineContinuation(in: full, selection: range)
-                case "\t":
-                    MarkdownEditing.indentListItems(in: full, selection: range, outdent: false)
                 default:
                     nil
                 }
