@@ -23,6 +23,8 @@ struct TodoView: View {
     @State private var grouped: [SmartBucket: [TaskRecord]] = [:]
     @State private var subtaskProgress: [String: (done: Int, total: Int)] = [:]
     @State private var showingQuickAdd = false
+    /// Set by onAppear / onDisappear; the count onChange republishes it.
+    @State private var isOnScreen = false
     @State private var quickAddText = ""
     @State private var quickAddDestination = "Inbox.md"
     /// Things-style calm completion: rows strike + fade for a beat before
@@ -201,12 +203,24 @@ struct TodoView: View {
         .onChange(of: filterText) {
             refresh()
         }
-        .onAppear { publishTaskCommandState() }
+        .onAppear {
+            isOnScreen = true
+            publishTaskCommandState()
+        }
         .onDisappear {
+            isOnScreen = false
             commands.publish(\.todoTabVisible, false)
             commands.publish(\.todoSelectionCount, 0)
         }
-        .onChange(of: commandTargets.count) { publishTaskCommandState() }
+        // Republishes this view's own visibility, never a blanket `true`:
+        // TodoView can stay alive behind another iOS tab, and a count change
+        // there must not mark the To-Do tab visible. It still repairs a
+        // vault switch where the old view's onDisappear lands after the new
+        // view's onAppear.
+        .onChange(of: commandTargets.count) {
+            commands.publish(\.todoTabVisible, isOnScreen)
+            commands.publish(\.todoSelectionCount, commandTargets.count)
+        }
         .onChange(of: commands.requestID) {
             guard commands.todoTabVisible,
                   let command = commands.pending, command.scope == .todoSelection else { return }
@@ -477,6 +491,17 @@ struct TodoView: View {
                 }
             }
         }
+        #if os(macOS)
+        // A6 focus-scoped keys, on the List itself and before the batch bar's
+        // inset, so Space on a focused batch-bar button (Full Keyboard Access)
+        // presses that button instead of completing the selection.
+        // Fallbacks if the device check shows a key not arriving:
+        // Space/Return -> delete these two lines and `handleListKey` (⌘↩ / ⌘O remain);
+        // ⌫ -> replace `.onDeleteCommand` with `.onKeyPress(.delete) { handleListKey(.taskDelete) }`.
+        .onKeyPress(.space) { handleListKey(.taskComplete) }
+        .onKeyPress(.return) { handleListKey(.taskOpen) }
+        .onDeleteCommand { performTaskCommand(.taskDelete) }
+        #endif
         .overlay {
             if grouped.values.allSatisfy(\.isEmpty), nextTasks.isEmpty, somedayTasks.isEmpty {
                 ContentUnavailableView(
@@ -491,14 +516,6 @@ struct TodoView: View {
                 batchBar
             }
         }
-        #if os(macOS)
-        // A6 focus-scoped keys. Fallbacks if the device check shows a key not arriving:
-        // Space/Return -> delete these two lines and `handleListKey` (⌘↩ / ⌘O remain);
-        // ⌫ -> replace `.onDeleteCommand` with `.onKeyPress(.delete) { handleListKey(.taskDelete) }`.
-        .onKeyPress(.space) { handleListKey(.taskComplete) }
-        .onKeyPress(.return) { handleListKey(.taskOpen) }
-        .onDeleteCommand { performTaskCommand(.taskDelete) }
-        #endif
     }
 
     private func toggleSelection(_ id: String) {

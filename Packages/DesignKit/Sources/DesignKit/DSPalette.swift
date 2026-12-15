@@ -49,15 +49,26 @@ public extension DS {
             RGB(hex: dark ? values.3 : values.1)
         }
 
-        /// Dynamic (resolves per appearance).
+        /// Dynamic (resolves per appearance). Built once per hue, like
+        /// `platformChipText`, so views don't make a new colour every redraw.
         public var chipText: Color {
-            DS.dynamicColor(light: chipText(dark: false), dark: chipText(dark: true))
+            Self.chipTextCache[self]!
         }
 
-        /// Dynamic, opaque.
+        /// Dynamic, opaque. Built once per hue.
         public var chipBackground: Color {
-            DS.dynamicColor(light: chipBackground(dark: false), dark: chipBackground(dark: true))
+            Self.chipBackgroundCache[self]!
         }
+
+        private static let chipTextCache: [Hue: Color] =
+            Dictionary(uniqueKeysWithValues: allCases.map { hue in
+                (hue, DS.color(hue.platformChipText))
+            })
+
+        private static let chipBackgroundCache: [Hue: Color] =
+            Dictionary(uniqueKeysWithValues: allCases.map { hue in
+                (hue, DS.dynamicColor(light: hue.chipBackground(dark: false), dark: hue.chipBackground(dark: true)))
+            })
 
         /// For TextKit (EditorKit). One shared instance per hue: an unnamed
         /// dynamic colour compares and describes by identity, so a fresh one

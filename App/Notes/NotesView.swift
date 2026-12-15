@@ -32,9 +32,9 @@ struct NotesView: View {
     /// Menu-bar commands: this view performs the Notes-tab scopes and
     /// publishes what is enabled (see `ShellCommandBus`).
     let commands: ShellCommandBus
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// Remembered globally (Obsidian's default); per-note memory is a
     /// deliberate non-goal for now.
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @AppStorage("editorMode") private var editorMode = EditorMode.live
     /// One-shot scroll target for Reading mode (line), consumed by the view.
     @State private var readingScrollLine: Int?
@@ -1887,8 +1887,7 @@ struct NotesView: View {
     /// now — Source and Live have independent sizes, so this reads/writes
     /// the active mode's stored key, not a single shared one.
     private func zoomActiveMode(by delta: CGFloat) {
-        let clamped = EditorFontPreferences.clamp(activeModeFontSize + delta)
-        setActiveModeFontSize(clamped)
+        setActiveModeFontSize(EditorFontPreferences.stepped(activeModeFontSize, by: delta))
     }
 
     private func resetActiveModeZoom() {

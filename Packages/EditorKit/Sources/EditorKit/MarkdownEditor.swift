@@ -429,7 +429,7 @@ struct EditorParseCache {
                     case let .tag(name):
                         (item.range, MarkdownTheme.tagColor(name))
                     case .mention:
-                        (item.range, PlatformColor.systemIndigo)
+                        (item.range, MarkdownTheme.mentionColor)
                     case let .kindToken(kind):
                         (item.range, MarkdownTheme.kindColor(kind))
                     default:
@@ -1495,7 +1495,7 @@ struct EditorParseCache {
                     case let .tag(name):
                         (item.range, MarkdownTheme.tagColor(name))
                     case .mention:
-                        (item.range, PlatformColor.systemIndigo)
+                        (item.range, MarkdownTheme.mentionColor)
                     case let .kindToken(kind):
                         (item.range, MarkdownTheme.kindColor(kind))
                     default:

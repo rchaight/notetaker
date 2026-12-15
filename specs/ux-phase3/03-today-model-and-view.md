@@ -165,6 +165,19 @@ TaskRow(
 - `@State private var todayResetSignal = 0` (on `AppShell`, next to `quickAddSignal`) and one line in spec 01's `tabSelection` setter: `if newValue == "today", selectedTab == "today" { todayResetSignal += 1 }`.
 Nothing else in the file. `todayTab` is used only inside `shellContent`'s iOS `TabView`, so the lock screen replaces Today like every other tab; do not touch `body`'s `ZStack`, `lockScreen`, `lock()` or `unlock()`.
 
+### D. Follow-ups from the B03-pkg review (2026-12-15) — do these on `ui/b03-today-app`
+
+`TodayModel` merged in PR #18 and its review passed; these are small and belong to the app branch, which may edit `Packages/CalendarKit` for them.
+
+1. **Canceled events are not "remaining".** `summary.eventsRemaining` skips events whose status is canceled (they stay on the timeline, struck through as today). Add a case.
+2. **Defensive drop.** `TodayModel.build` ignores `.overdue` tasks when `!isToday` (doc comment: another day has no Overdue section; `TodayView.reload()` should not pass them anyway). Add a case.
+3. **Pin what the tests only exercise** (`TodayModelTests.swift`):
+   - a past day (`date` Nov 12, an 8–9 event, `now` Nov 13): the event is neither past nor current and `eventsRemaining == 1` — pins the `isToday` guards;
+   - `agendaEventsOverloadUsesGivenCalendar` with an **all-day** event ending 23:59:59 Chicago, evaluated with the Chicago calendar and with a UTC one (today's timed-event version passes even if the parameter is ignored);
+   - the overdue `noteId` tiebreak, the tomorrow-preview task order, and the all-day `(title, id)` id tiebreak;
+   - a spring-forward (23-hour) day for `dayOffset` / `day(offset:)`;
+   - a timed event straddling midnight: on today's timeline and in tomorrow's preview.
+
 ## Acceptance criteria
 
 1. `CalendarKitTests/TodayModelTests.swift` passes ×3 on macOS and in the `linux-packages` CI job (Foundation only; no `Date.formatted`). Tests (fixed Chicago calendar, `now` = 2026-11-13 10:30):

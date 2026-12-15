@@ -10,6 +10,15 @@ struct PaletteTests {
         }
     }
 
+    /// SwiftUI chip colours are built once per hue too: the same value
+    /// every call, so a redraw never sees a "new" colour.
+    @Test func chipColoursAreStablePerHue() {
+        for hue in DS.Hue.allCases {
+            #expect(hue.chipText == hue.chipText)
+            #expect(hue.chipBackground == hue.chipBackground)
+        }
+    }
+
     @Test func priorityHues() {
         #expect(DS.Palette.priority(1) == .red)
         #expect(DS.Palette.priority(2) == .orange)
