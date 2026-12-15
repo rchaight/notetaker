@@ -8,17 +8,26 @@ import VaultKit
 enum HeadlessVaultWriter {
     static let store = VaultFileStore()
 
-    static func vaultRoot() -> URL? {
-        VaultRegistry.activeCustomRoot()
+    /// Custom vault first, then the container's on-disk path (macOS only:
+    /// `wellKnownDocumentsURL` is always nil on iOS), then the same blocking
+    /// ubiquity lookup `NotesModel.start()` uses, run off the caller's executor.
+    /// Without that last step Siri/Shortcuts could not reach the vault on the
+    /// phone unless the app UI had already resolved it.
+    static func vaultRoot() async -> URL? {
+        if let root = VaultRegistry.activeCustomRoot()
             ?? UbiquityContainer.wellKnownDocumentsURL(
                 containerIdentifier: "iCloud.com.rchaight.notetaker"
             )
+        {
+            return root
+        }
+        return try? await UbiquityContainer.documentsURL()
     }
 
     /// Parses through the ONE task grammar and appends to Inbox.md.
     @discardableResult
     static func addTask(_ input: String) async -> Bool {
-        guard let root = vaultRoot(),
+        guard let root = await vaultRoot(),
               let line = QuickAddParser.parse(input)?.markdownLine else { return false }
         let inbox = root.appendingPathComponent("Inbox.md")
         let existing = await (try? store.readString(at: inbox)) ?? "# Inbox\n"
@@ -29,7 +38,7 @@ enum HeadlessVaultWriter {
     /// Creates a note (uniquified) and returns its file name.
     @discardableResult
     static func createNote(titled title: String, body: String = "") async -> String? {
-        guard let root = vaultRoot() else { return nil }
+        guard let root = await vaultRoot() else { return nil }
         let clean = NotesModel.sanitizeFileName(
             title.isEmpty ? "Untitled" : title
         )
