@@ -36,6 +36,10 @@ public enum EditorCommand: Equatable, Sendable {
     case tableDeleteRow
     case tableDeleteColumn
     case tableAlign
+    /// Insert `token` at the caret (replacing the selection), with one space before it when the
+    /// character before the insertion point is not whitespace or a line start — "call Amber" + ">today"
+    /// gives "call Amber >today". Caret lands after the token.
+    case insertToken(String)
 }
 
 /// A one-shot command request: the UUID lets the editor execute exactly
@@ -78,6 +82,8 @@ public enum MarkdownEditing {
             return insertBlock(block, cursorOffset: cursorOffset, in: ns, selection: selection)
         case .tableInsertRow, .tableInsertColumn, .tableDeleteRow, .tableDeleteColumn, .tableAlign:
             return TableEditing.edit(for: command, in: text, selection: selection)
+        case let .insertToken(token):
+            return insertToken(token, in: ns, selection: selection)
         case .link:
             let selected = ns.substring(with: selection)
             let label = selected.isEmpty ? "link text" : selected
@@ -114,6 +120,19 @@ public enum MarkdownEditing {
                 selection: NSRange(location: range.location + (with as NSString).length, length: 0)
             )
         }
+    }
+
+    private static func insertToken(_ token: String, in ns: NSString, selection: NSRange) -> EditResult {
+        var needsSpace = false
+        if selection.location > 0 {
+            let previous = ns.character(at: selection.location - 1)
+            needsSpace = !(Unicode.Scalar(previous).map { CharacterSet.whitespacesAndNewlines.contains($0) } ?? false)
+        }
+        let replacement = (needsSpace ? " " : "") + token
+        return EditResult(
+            range: selection, replacement: replacement,
+            selection: NSRange(location: selection.location + (replacement as NSString).length, length: 0)
+        )
     }
 
     private static func insertBlock(

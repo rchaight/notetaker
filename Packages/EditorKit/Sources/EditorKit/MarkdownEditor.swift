@@ -60,6 +60,8 @@ struct EditorParseCache {
         /// Caps the text column at this width, centred in a wider view; nil
         /// fills the view.
         var maxTextWidth: CGFloat?
+        /// Accepted for API parity: the keyboard accessory bar is iOS-only.
+        var accessoryBar: EditorAccessoryContent?
 
         public init(
             text: Binding<String>,
@@ -80,7 +82,8 @@ struct EditorParseCache {
             onSelectionContext: ((SelectionContext) -> Void)? = nil,
             onOpenAttachment: ((String) -> Void)? = nil,
             onOpenWikilink: ((Wikilink) -> Void)? = nil,
-            maxTextWidth: CGFloat? = nil
+            maxTextWidth: CGFloat? = nil,
+            accessoryBar: EditorAccessoryContent? = nil
         ) {
             _text = text
             _scrollTarget = scrollTarget
@@ -101,6 +104,7 @@ struct EditorParseCache {
             self.onOpenAttachment = onOpenAttachment
             self.onOpenWikilink = onOpenWikilink
             self.maxTextWidth = maxTextWidth
+            self.accessoryBar = accessoryBar
         }
 
         /// The flags as one value — what the coordinator diffs.
@@ -1253,6 +1257,8 @@ struct EditorParseCache {
         var onOpenWikilink: ((Wikilink) -> Void)?
         /// Unused on iOS this pass — kept for API parity with macOS.
         var maxTextWidth: CGFloat?
+        /// The keyboard accessory bar to install; nil = none (Reading mode, or no bar wanted).
+        var accessoryBar: EditorAccessoryContent?
 
         public init(
             text: Binding<String>,
@@ -1273,7 +1279,8 @@ struct EditorParseCache {
             onSelectionContext: ((SelectionContext) -> Void)? = nil,
             onOpenAttachment: ((String) -> Void)? = nil,
             onOpenWikilink: ((Wikilink) -> Void)? = nil,
-            maxTextWidth: CGFloat? = nil
+            maxTextWidth: CGFloat? = nil,
+            accessoryBar: EditorAccessoryContent? = nil
         ) {
             _text = text
             _scrollTarget = scrollTarget
@@ -1294,6 +1301,7 @@ struct EditorParseCache {
             self.onOpenAttachment = onOpenAttachment
             self.onOpenWikilink = onOpenWikilink
             self.maxTextWidth = maxTextWidth
+            self.accessoryBar = accessoryBar
         }
 
         /// The flags as one value — what the coordinator diffs.
@@ -1339,6 +1347,7 @@ struct EditorParseCache {
             context.coordinator.mentionCandidates = mentionCandidates
             context.coordinator.applyProofing(proofing, to: textView)
             context.coordinator.restyle(textView)
+            context.coordinator.installAccessory(accessoryBar, on: textView)
             return textView
         }
 
@@ -1377,13 +1386,13 @@ struct EditorParseCache {
                 textView.selectedRange = NSRange(location: target.location, length: 0)
                 Task { @MainActor in scrollTarget = nil }
             }
+            if accessoryBar != context.coordinator.accessoryContent {
+                context.coordinator.installAccessory(accessoryBar, on: textView)
+                textView.reloadInputViews()
+            }
             if let pending = command, context.coordinator.lastCommandID != pending.id {
                 context.coordinator.lastCommandID = pending.id
-                let current = textView.text ?? ""
-                if let edit = MarkdownEditing.apply(pending.command, to: current, selection: textView.selectedRange) {
-                    textView.textStorage.replaceCharacters(in: edit.range, with: edit.replacement)
-                    textView.selectedRange = edit.selection
-                    context.coordinator.restyle(textView)
+                if context.coordinator.perform(pending.command, on: textView) {
                     Task { @MainActor in
                         text = textView.text
                         command = nil
@@ -1412,6 +1421,7 @@ struct EditorParseCache {
             var headingInfos: [HeadingFolding.HeadingInfo] = []
             var frontmatterLength = 0
             var lastCommandID: UUID?
+            var accessoryContent: EditorAccessoryContent?
             var lastFindSignal = 0
             var lastTextLength = 0
             var onSelectionContext: ((SelectionContext) -> Void)?
@@ -1431,6 +1441,76 @@ struct EditorParseCache {
             init(text: Binding<String>, theme: MarkdownTheme) {
                 self.text = text
                 self.theme = theme
+            }
+
+            // MARK: Commands and the accessory bar
+
+            /// Applies `command` to the text view (apply, replaceCharacters, selectedRange, restyle).
+            /// Does NOT publish the text: the caller does, in its own way. False when nothing applied.
+            @discardableResult
+            func perform(_ command: EditorCommand, on textView: UITextView) -> Bool {
+                let current = textView.text ?? ""
+                guard let edit = MarkdownEditing.apply(command, to: current, selection: textView.selectedRange)
+                else { return false }
+                textView.textStorage.replaceCharacters(in: edit.range, with: edit.replacement)
+                textView.selectedRange = edit.selection
+                restyle(textView)
+                return true
+            }
+
+            /// Applies a bar command and publishes synchronously, like `handleCheckboxTap`: a deferred
+            /// publish would let the next `updateUIView` see `textView.text != text`, put the old text
+            /// back and clear undo (the outside-swap block).
+            private func performFromBar(_ command: EditorCommand, on textView: UITextView) {
+                if perform(command, on: textView) {
+                    text.wrappedValue = textView.text
+                }
+            }
+
+            func installAccessory(_ content: EditorAccessoryContent?, on textView: UITextView) {
+                accessoryContent = content
+                guard let content else {
+                    textView.inputAccessoryView = nil
+                    return
+                }
+                let bar = EditorAccessoryBar(content: content)
+                bar.onCommand = { [weak self, weak textView] command in
+                    guard let self, let textView else { return }
+                    performFromBar(command, on: textView)
+                }
+                bar.onPickDate = { [weak self, weak textView] in
+                    guard let self, let textView else { return }
+                    showDatePicker(on: textView)
+                }
+                bar.onDismiss = { [weak textView] in _ = textView?.resignFirstResponder() }
+                textView.inputAccessoryView = bar
+            }
+
+            /// Swaps the keyboard for date wheels while the user picks a day for the ">" token. The
+            /// caret never moves and no view controller is presented.
+            func showDatePicker(on textView: UITextView) {
+                let picker = EditorDatePickerInput()
+                let close = { [weak textView] in
+                    textView?.inputView = nil
+                    textView?.reloadInputViews()
+                }
+                picker.onInsert = { [weak self, weak textView] date in
+                    if let self, let textView {
+                        performFromBar(.insertToken(">" + RecurrenceEngine.isoDay(date)), on: textView)
+                    }
+                    close()
+                }
+                picker.onCancel = close
+                textView.inputView = picker
+                textView.reloadInputViews()
+            }
+
+            public func textViewDidEndEditing(_ textView: UITextView) {
+                // The date picker never outlives an editing session.
+                if textView.inputView != nil {
+                    textView.inputView = nil
+                    textView.reloadInputViews()
+                }
             }
 
             // MARK: Proofing
