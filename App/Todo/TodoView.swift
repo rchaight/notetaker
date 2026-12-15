@@ -249,6 +249,8 @@ struct TodoView: View {
                     : "line.3.horizontal.decrease.circle.fill")
             }
             .menuIndicator(.hidden)
+            .accessibilityLabel("Saved Filters")
+            .accessibilityValue(filterText.isEmpty ? "" : "Filter active")
             .help("Saved filters")
         }
         .padding(.horizontal, 12)
@@ -278,21 +280,23 @@ struct TodoView: View {
 
     private var sidebarActionBar: some View {
         HStack(spacing: 4) {
-            actionIcon("square.and.pencil", "New to-do (⇧⌘N)") {
+            actionIcon("square.and.pencil", "New To-Do", help: "New to-do (⇧⌘N)") {
                 showingQuickAdd = true
             }
-            actionIcon("text.badge.plus", "Save current filter") {
+            actionIcon("text.badge.plus", "Save Current Filter", help: "Save current filter") {
                 let trimmed = filterText.trimmingCharacters(in: .whitespaces)
                 if !trimmed.isEmpty, !savedFilters.contains(trimmed) {
                     setSavedFilters(savedFilters + [trimmed])
                 }
             }
-            actionIcon("checkmark.circle", "Open the Logbook") {
+            actionIcon("checkmark.circle", "Logbook", help: "Open the Logbook") {
                 viewModeRaw = ViewMode.log.rawValue
             }
             actionIcon(
                 selectionMode ? "checklist.checked" : "checklist.unchecked",
-                selectionMode ? "Exit select mode" : "Select multiple to-dos (mass edit/delete)"
+                selectionMode ? "Exit Select Mode" : "Select Multiple",
+                help: selectionMode ? "Exit select mode" : "Select multiple to-dos (mass edit/delete)",
+                isOn: selectionMode
             ) {
                 selectionMode.toggle()
                 if !selectionMode {
@@ -308,11 +312,8 @@ struct TodoView: View {
                     }
                 }
             } label: {
-                Image(systemName: "rectangle.arrowtriangle.2.inward")
-                    .font(.system(size: 13))
+                IconLabel("View Options", systemImage: "rectangle.arrowtriangle.2.inward")
                     .foregroundStyle(.secondary)
-                    .frame(width: 24, height: 24)
-                    .contentShape(Rectangle())
             }
             .menuIndicator(.hidden)
             .buttonStyle(.plain)
@@ -323,17 +324,11 @@ struct TodoView: View {
     }
 
     private func actionIcon(
-        _ icon: String, _ help: String, action: @escaping () -> Void
+        _ icon: String, _ title: String, help: String,
+        isOn: Bool = false, action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) {
-            Image(systemName: icon)
-                .font(.system(size: 13))
-                .foregroundStyle(.secondary)
-                .frame(width: 24, height: 24)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help(help)
+        IconButton(title, systemImage: icon, help: help, action: action)
+            .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 
     #if os(iOS)
@@ -379,25 +374,27 @@ struct TodoView: View {
             List {
                 Section("Views") {
                     ForEach(ViewMode.allCases, id: \.self) { mode in
-                        Label(mode.rawValue, systemImage: Self.modeIcon(mode))
-                            .contentShape(Rectangle())
-                            .listRowBackground(
-                                viewMode == mode ? DS.Colors.selectedFill : Color.clear
-                            )
-                            .onTapGesture { viewModeRaw = mode.rawValue }
+                        RowButton(isSelected: viewMode == mode) {
+                            viewModeRaw = mode.rawValue
+                        } label: {
+                            Label(mode.rawValue, systemImage: Self.modeIcon(mode))
+                        }
+                        .listRowBackground(
+                            viewMode == mode ? DS.Colors.selectedFill : Color.clear
+                        )
                     }
                 }
                 if !savedFilters.isEmpty {
                     Section("Saved Filters") {
                         ForEach(savedFilters, id: \.self) { saved in
-                            Label(saved, systemImage: "line.3.horizontal.decrease")
-                                .contentShape(Rectangle())
-                                .listRowBackground(
-                                    filterText == saved ? DS.Colors.selectedFill : Color.clear
-                                )
-                                .onTapGesture {
-                                    filterText = filterText == saved ? "" : saved
-                                }
+                            RowButton(isSelected: filterText == saved) {
+                                filterText = filterText == saved ? "" : saved
+                            } label: {
+                                Label(saved, systemImage: "line.3.horizontal.decrease")
+                            }
+                            .listRowBackground(
+                                filterText == saved ? DS.Colors.selectedFill : Color.clear
+                            )
                         }
                     }
                 }

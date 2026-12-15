@@ -191,6 +191,7 @@ struct CommandPalette: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(highlighted ? .isSelected : [])
         .listRowBackground(rowBackground(highlighted))
     }
 

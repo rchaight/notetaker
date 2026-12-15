@@ -1,4 +1,5 @@
 import AIKit
+import DesignKit
 import IndexKit
 import SwiftUI
 
@@ -190,6 +191,7 @@ struct TagsView: View {
                         Image(systemName: "wand.and.stars")
                     }
                 }
+                .accessibilityLabel(suggesting ? "Suggesting Tag Merges" : "Suggest Tag Merges")
                 .help("Suggest tag merges (heuristics + local Ollama when configured)")
                 .disabled(suggesting)
             }
@@ -445,9 +447,11 @@ struct TagsView: View {
             if !projects.isEmpty {
                 Section("Projects") {
                     ForEach(projects, id: \.id) { project in
-                        Label(project.title, systemImage: "calendar.day.timeline.left")
-                            .contentShape(Rectangle())
-                            .onTapGesture { openNote(project.id) }
+                        RowButton {
+                            openNote(project.id)
+                        } label: {
+                            Label(project.title, systemImage: "calendar.day.timeline.left")
+                        }
                     }
                 }
             }
@@ -469,26 +473,29 @@ struct TagsView: View {
             if !plainNotes.isEmpty {
                 Section("Notes") {
                     ForEach(plainNotes) { note in
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(
-                                    URL(fileURLWithPath: note.relativePath)
-                                        .deletingPathExtension().lastPathComponent
-                                )
-                                let folder = note.relativePath.split(separator: "/")
-                                    .dropLast().joined(separator: "/")
-                                if !folder.isEmpty {
-                                    Text(folder)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
+                        RowButton {
+                            openNote(note.id)
+                        } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(
+                                        URL(fileURLWithPath: note.relativePath)
+                                            .deletingPathExtension().lastPathComponent
+                                    )
+                                    let folder = note.relativePath.split(separator: "/")
+                                        .dropLast().joined(separator: "/")
+                                    if !folder.isEmpty {
+                                        Text(folder)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
                                 }
+                                Spacer()
+                                Image(systemName: "arrow.up.right.square")
+                                    .foregroundStyle(.secondary)
+                                    .accessibilityHidden(true)
                             }
-                            Spacer()
-                            Image(systemName: "arrow.up.right.square")
-                                .foregroundStyle(.secondary)
                         }
-                        .contentShape(Rectangle())
-                        .onTapGesture { openNote(note.id) }
                         .help("Open in Notes")
                     }
                 }
