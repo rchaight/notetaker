@@ -37,7 +37,7 @@ This is the roadmap's order unchanged. One piece of scope moved: the roadmap giv
 - **A1 plants a seam for A4.** In wave 2, A2 rewrites `TodoView.row` (which holds two of the three `deleteTask` call sites) while A4 changes what delete does. A1 therefore routes all three delete sites through one new `TodoView.deleteTasks(_:)` with today's behaviour (01 §Step 7). A2 keeps calling it; A4 replaces only its body.
 - **A3 keeps `formatButton`'s signature.** A6 edits one string at a `formatButton` call site (`NotesView.swift:1307`) while A3 changes the helper's body; A3 derives the VoiceOver label from `command.title` so the call sites do not change.
 
-Each branch starts from `main` after the previous wave is merged. Inside a wave the first PR to merge wins; the others rebase (the hunks below do not overlap, so a rebase is mechanical) and re-run CI.
+Each branch starts from `ui/program` after the previous wave is merged into it. Inside a wave the first PR to merge wins; the others rebase (the hunks below do not overlap, so a rebase is mechanical) and re-run CI.
 
 ## File ownership (who may edit what)
 
@@ -97,13 +97,13 @@ Never edited by any Track A spec: `Notetaker.xcodeproj` (generated — see below
 
 Builders cannot compile, run `xcodegen`, `swift test`, `swiftformat` or `scripts/verify.sh`. The loop is:
 
-1. Branch from `ui/program` (the integration branch, which holds these specs; `ui/a<n>-<slug>`), implement the spec, commit with the `UI A<n>:` prefix. The commit also adds one PROGRESS.md row (next free number is 248; parallel branches will collide — renumber at merge, never rewrite another row's text).
+1. Branch from `ui/program` (the integration branch, which holds these specs; `ui/a<n>-<slug>`), implement the spec, commit with the `UI A<n>:` prefix. The commit also adds one PROGRESS.md row (rows 248–249 are taken; wave 2 uses A2 = 250, A4 = 251, A5 = 252 and wave 3 uses A3 = 253, A6 = 254, so parallel branches do not collide; never rewrite another row's text).
 2. `git push -u origin <branch>` and open a **draft** PR into the integration branch (`gh pr create --draft --base ui/program`).
 3. Wait for CI (`.github/workflows/ci.yml`) and read the logs with `gh run view --log-failed`:
    - `build-and-test` (macOS): `xcodegen generate`, `swift test` in **every** `Packages/*/` (so `DesignKit` needs a test target with at least one test), then the macOS and iOS Simulator app builds.
    - `format`: `swiftformat --lint .` with SwiftFormat 0.62.1 and the repo's `.swiftformat`.
    - `linux-packages`: TaskEngine, MarkdownKit, CalendarKit, ProjectKit, IndexKit, AIKit, MCPKit, RemoteServer on `swift:6.4-noble`.
-   - **Reading failures from ClaudeBox:** `gh run view --log-failed` cannot work here (the Actions log host is outside the egress allowlist). Once the CI workflow change that calls `scripts/ci-annotate.sh` is pushed (it needs a token with the `workflow` scope, so it goes up from the Mac), each failing step re-emits its error lines as annotations: `JOB=$(gh run view <run> --json jobs --jq '.jobs[]|select(.conclusion=="failure")|.databaseId')` then `gh api repos/rchaight/notetaker/check-runs/$JOB/annotations --jq '.[].message'`.
+   - **Reading failures from ClaudeBox:** `gh run view --log-failed` cannot work here (the Actions log host is outside the egress allowlist). CI (since 6e5d3dd on `ui/program`) calls `scripts/ci-annotate.sh` on failure, so each failing step re-emits its error lines as annotations: `JOB=$(gh run view <run> --json jobs --jq '.jobs[]|select(.conclusion=="failure")|.databaseId')` then `gh api repos/rchaight/notetaker/check-runs/$JOB/annotations --jq '.[].message'`.
    - **Lint locally before every push:** SwiftFormat 0.62.1 for Linux (same version as CI) is at `/tmp/claude-1500/s/555161147417/scratchpad/sf/x/swiftformat_linux` — run `<that path> --lint .`, or `<that path> <files>` to fix formatting. A missing binary is not a blocker; the `format` job still catches it.
 4. Fix and push until all three jobs are green. Then run the spec's **grep acceptance** list locally and paste the output into the PR description.
 5. Mark the PR ready and report. The orchestrator runs a fresh critic on spec + diff + CI output and, on `pass`, merges the PR into `ui/program` so the next wave can branch from it. Robert runs `scripts/verify.sh 3 --install` and every merged spec's device checklist on the Mac before `ui/program` merges into `main` (at the end of Track A). Nothing reaches `main` on CI alone.
