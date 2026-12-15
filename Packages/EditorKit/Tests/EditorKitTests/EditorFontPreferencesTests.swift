@@ -190,11 +190,85 @@ struct EditorFontPreferencesTests {
         #expect(store.get("readingFontSize") as? Double == 17.0)
     }
 
-    @Test func textSizeMigrationKeepsChosenSizes() {
+    @Test func textSizeMigrationConvertsChosenSizesSoTheyLookTheSame() {
         let store = textSizeStore(reading: 22.0)
         EditorFontPreferences.migrateIfNeeded(store: store, systemBodySize: 19, referenceBodySize: 17)
         #expect(store.get("sourceFontSize") as? Double == 17.0)
-        #expect(store.get("readingFontSize") as? Double == 22.0)
+        // 22 × 17 ÷ 19 = 19.7 → 20, which displays as round(20 × 19 ÷ 17) = 22 again.
+        #expect(store.get("readingFontSize") as? Double == 20.0)
+        #expect(EditorTextScaling.effectiveSize(stored: 20, bodySize: 19, referenceBodySize: 17) == 22)
+    }
+
+    @Test func textSizeMigrationConvertsAChosenSizeBelowTheStandardTextSize() {
+        let store = textSizeStore(reading: 18.0)
+        EditorFontPreferences.migrateIfNeeded(store: store, systemBodySize: 15, referenceBodySize: 17)
+        // 18 × 17 ÷ 15 = 20.4 → 20, displayed as round(20 × 15 ÷ 17) = 18.
+        #expect(store.get("readingFontSize") as? Double == 20.0)
+        #expect(EditorTextScaling.effectiveSize(stored: 20, bodySize: 15, referenceBodySize: 17) == 18)
+    }
+
+    @Test func textSizeMigrationNeverEnlargesASmallSize() {
+        let store = textSizeStore(reading: 11.0)
+        EditorFontPreferences.migrateIfNeeded(store: store, systemBodySize: 23, referenceBodySize: 17)
+        // 11 × 17 ÷ 23 = 8.1 → 8, below minSize on purpose; it displays as round(8 × 23 ÷ 17) = 11.
+        #expect(store.get("readingFontSize") as? Double == 8.0)
+        #expect(EditorTextScaling.effectiveSize(stored: 8, bodySize: 23, referenceBodySize: 17) == 11)
+    }
+
+    @Test func convertedSizesNeverDisplayLarger() {
+        let bodies: [CGFloat] = [14, 15, 16, 17, 19, 21, 23, 28, 33, 40, 47, 53]
+        for body in bodies {
+            for stored in 11 ... 28 {
+                let size = EditorFontPreferences.relativeSize(
+                    forAbsolute: Double(stored), systemBodySize: body, referenceBodySize: 17
+                )
+                let shown = EditorTextScaling.effectiveSize(
+                    stored: CGFloat(size),
+                    bodySize: body,
+                    referenceBodySize: 17
+                )
+                #expect(shown <= CGFloat(stored), "\(stored) pt at body \(body) grew to \(shown)")
+                #expect(shown >= CGFloat(stored) - 3, "\(stored) pt at body \(body) shrank to \(shown)")
+            }
+        }
+    }
+
+    @Test func roundingThatWouldGrowStepsDown() {
+        // 14 × 17 ÷ 19 = 12.5 → 13 would display 15; the loop steps down to 12, which displays 13.
+        #expect(
+            EditorFontPreferences.relativeSize(forAbsolute: 14, systemBodySize: 19, referenceBodySize: 17) == 12
+        )
+        #expect(EditorTextScaling.effectiveSize(stored: 13, bodySize: 19, referenceBodySize: 17) == 15)
+    }
+
+    @Test func oldDefaultResetBeforeConversionOnAVeryOldInstall() {
+        let store = DictionaryStore()
+        store.set("sourceFontDesign", "mono")
+        store.set("sourceFontSize", 16.0)
+        store.set("editorFontSize", 18.0)
+        store.set("readingFontSize", 18.0)
+        EditorFontPreferences.migrateIfNeeded(store: store, systemBodySize: 19, referenceBodySize: 17)
+        // 16 is the old fixed default → the reference; 18 is chosen → 16, which must stay 16.
+        #expect(store.get("sourceFontSize") as? Double == 17.0)
+        #expect(store.get("editorFontSize") as? Double == 16.0)
+        #expect(store.get("readingFontSize") as? Double == 16.0)
+        #expect(store.get("fontSizesMigratedToSystemV1") as? Bool == true)
+    }
+
+    @Test func textSizeMigrationConvertsLiveBeforeTheLegacyCopy() {
+        let store = DictionaryStore()
+        store.set("editorFontSize", 19.0)
+        EditorFontPreferences.migrateIfNeeded(store: store, systemBodySize: 19, referenceBodySize: 17)
+        #expect(store.get("editorFontSize") as? Double == 17.0)
+        #expect(store.get("sourceFontSize") as? Double == 17.0)
+        #expect(store.get("readingFontSize") as? Double == 17.0)
+    }
+
+    @Test func textSizeMigrationLeavesAFreshInstallAtTheReference() {
+        let store = DictionaryStore()
+        EditorFontPreferences.migrateIfNeeded(store: store, systemBodySize: 19, referenceBodySize: 17)
+        #expect(EditorFontPreferences.resolve(mode: .live, store: store).size == EditorFontPreferences.defaultSize)
+        #expect(store.get("fontSizesRelativeToTextSizeV1") as? Bool == true)
     }
 
     @Test func textSizeMigrationRunsOnce() {

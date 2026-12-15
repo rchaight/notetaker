@@ -2,6 +2,9 @@ import DesignKit
 import IndexKit
 import SwiftUI
 import TaskEngine
+#if os(macOS)
+    import AppKit
+#endif
 
 /// The master To-Do tab: every inline `- [ ]` across the vault, live,
 /// grouped into Overdue / Today / Upcoming / Inbox. Checking a row edits
@@ -13,6 +16,8 @@ struct TodoView: View {
     var quickAddSignal = 0
     /// Shell-owned so other surfaces can host the same toast; this view hosts it here.
     var undoCenter = UndoCenter()
+    /// The menu-bar / palette command bus; this view performs the Task commands.
+    var commands = ShellCommandBus()
     /// Jump to the task's source note (noteId, line) — wired by AppShell.
     var openNote: (String, Int?) -> Void = { _, _ in }
     @State private var grouped: [SmartBucket: [TaskRecord]] = [:]
@@ -195,6 +200,17 @@ struct TodoView: View {
         }
         .onChange(of: filterText) {
             refresh()
+        }
+        .onAppear { publishTaskCommandState() }
+        .onDisappear {
+            commands.publish(\.todoTabVisible, false)
+            commands.publish(\.todoSelectionCount, 0)
+        }
+        .onChange(of: commandTargets.count) { publishTaskCommandState() }
+        .onChange(of: commands.requestID) {
+            guard commands.todoTabVisible,
+                  let command = commands.pending, command.scope == .todoSelection else { return }
+            performTaskCommand(command)
         }
     }
 
@@ -475,6 +491,14 @@ struct TodoView: View {
                 batchBar
             }
         }
+        #if os(macOS)
+        // A6 focus-scoped keys. Fallbacks if the device check shows a key not arriving:
+        // Space/Return -> delete these two lines and `handleListKey` (⌘↩ / ⌘O remain);
+        // ⌫ -> replace `.onDeleteCommand` with `.onKeyPress(.delete) { handleListKey(.taskDelete) }`.
+        .onKeyPress(.space) { handleListKey(.taskComplete) }
+        .onKeyPress(.return) { handleListKey(.taskOpen) }
+        .onDeleteCommand { performTaskCommand(.taskDelete) }
+        #endif
     }
 
     private func toggleSelection(_ id: String) {
@@ -854,5 +878,77 @@ struct TodoView: View {
 
     private func noteName(_ noteId: String) -> String {
         URL(fileURLWithPath: noteId).deletingPathExtension().lastPathComponent
+    }
+
+    // MARK: - Task-menu commands (A6)
+
+    /// The selected tasks a Task-menu command acts on. Empty outside the list
+    /// view and while Quick Add is up, so the menu disables itself.
+    private var commandTargets: [TaskRecord] {
+        guard viewMode == .list, !showingQuickAdd else { return [] }
+        return batchableTasks.filter { selectedTaskIds.contains($0.id) }
+    }
+
+    private func publishTaskCommandState() {
+        commands.publish(\.todoTabVisible, true)
+        commands.publish(\.todoSelectionCount, commandTargets.count)
+    }
+
+    private func performTaskCommand(_ command: ShellCommand) {
+        #if os(macOS)
+            // The menu bar is global. Skip when the Task window or Settings is key;
+            // a sheet (the command palette) or the vault window may send.
+            if let key = NSApp.keyWindow, !key.isSheet, key.titleVisibility != .hidden {
+                return
+            }
+        #endif
+        let targets = commandTargets
+        guard !targets.isEmpty else { return }
+        switch command {
+        case .taskComplete: completeTasks(targets)
+        case .taskOpen:
+            if targets.count == 1 {
+                openDetail(targets[0])
+            }
+        case .taskDueToday: rescheduleTasks(targets, due: Self.todayISO())
+        case .taskDueTomorrow: rescheduleTasks(targets, due: Self.tomorrowISO())
+        case .taskDelete: deleteTasks(targets)
+        default: break
+        }
+    }
+
+    #if os(macOS)
+        private func handleListKey(_ command: ShellCommand) -> KeyPress.Result {
+            let count = commandTargets.count
+            guard command == .taskOpen ? count == 1 : count > 0 else { return .ignored }
+            performTaskCommand(command)
+            return .handled
+        }
+    #endif
+
+    /// Fade all, then write one at a time: two toggles in the same note must
+    /// not overlap (same rule as `batch`).
+    private func completeTasks(_ tasks: [TaskRecord]) {
+        let pending = tasks.filter { !completingIds.contains($0.id) }
+        guard !pending.isEmpty else { return }
+        withAnimation(.easeOut(duration: 0.15)) {
+            completingIds.formUnion(pending.map(\.id))
+        }
+        selectedTaskIds.subtract(pending.map(\.id))
+        Task {
+            try? await Task.sleep(for: .milliseconds(400))
+            for task in pending {
+                await service.toggle(task)
+                completingIds.remove(task.id)
+            }
+        }
+    }
+
+    private func rescheduleTasks(_ tasks: [TaskRecord], due: String) {
+        Task {
+            for task in tasks {
+                await service.reschedule(task, due: due)
+            }
+        }
     }
 }
