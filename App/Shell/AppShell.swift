@@ -1,3 +1,4 @@
+import DesignKit
 import IndexKit
 import SecurityKit
 import SwiftUI
@@ -17,6 +18,7 @@ struct AppShell: View {
     /// The menu bar's command bus (owned by `NotetakerApp`, so it survives
     /// the shell being rebuilt on a vault switch).
     let commands: ShellCommandBus
+    let undoCenter: UndoCenter
     @State private var selectedTab = AppShell.restoredTab()
     @State private var showingPalette = false
     /// Ribbon → tab signals: incrementing pops the matching sheet.
@@ -364,7 +366,8 @@ struct AppShell: View {
         TodoView(
             service: indexService,
             extrasStore: extrasStore,
-            quickAddSignal: quickAddSignal
+            quickAddSignal: quickAddSignal,
+            undoCenter: undoCenter
         ) { noteId, line in
             notesModel.openNote(noteId, jumpToLine: line)
             selectedTab = "notes"
@@ -520,6 +523,7 @@ extension AppShell {
         indexService: VaultIndexService(),
         notesModel: NotesModel(),
         extrasStore: TaskExtrasStore(),
-        commands: ShellCommandBus()
+        commands: ShellCommandBus(),
+        undoCenter: UndoCenter()
     )
 }

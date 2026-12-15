@@ -11,6 +11,8 @@ struct TodoView: View {
     var extrasStore = TaskExtrasStore()
     /// Ribbon signal: each increment opens the Quick Add sheet.
     var quickAddSignal = 0
+    /// Shell-owned so other surfaces can host the same toast; this view hosts it here.
+    var undoCenter = UndoCenter()
     /// Jump to the task's source note (noteId, line) — wired by AppShell.
     var openNote: (String, Int?) -> Void = { _, _ in }
     @State private var grouped: [SmartBucket: [TaskRecord]] = [:]
@@ -27,6 +29,8 @@ struct TodoView: View {
     @State private var somedayTasks: [TaskRecord] = []
     @State private var somedayExpanded = false
     @State private var selectedTaskIds: Set<String> = []
+    /// A multi-task delete waiting for the confirmation dialog.
+    @State private var pendingBatchDelete: [TaskRecord] = []
     @State private var detailTaskId: String?
     /// Explicit multi-select mode (the ⌘-click path was undiscoverable,
     /// and single-click now opens task details).
@@ -131,6 +135,33 @@ struct TodoView: View {
                         }
                         .help("Completed tasks by day")
                     }
+                }
+                .undoToast(undoCenter)
+                .confirmationDialog(
+                    "Delete \(pendingBatchDelete.count) tasks?",
+                    isPresented: Binding(
+                        get: { !pendingBatchDelete.isEmpty },
+                        set: {
+                            if !$0 {
+                                pendingBatchDelete = []
+                            }
+                        }
+                    ),
+                    titleVisibility: .visible
+                ) {
+                    Button("Delete \(pendingBatchDelete.count) Tasks", role: .destructive) {
+                        let tasks = pendingBatchDelete
+                        pendingBatchDelete = []
+                        performDelete(tasks)
+                    }
+                    Button("Cancel", role: .cancel) {
+                        pendingBatchDelete = []
+                    }
+                } message: {
+                    Text(
+                        "Their lines, and anything nested under them, are removed from your notes. "
+                            + "You can undo for a few seconds afterwards."
+                    )
                 }
         }
         .sheet(isPresented: $showingQuickAdd) {
@@ -489,9 +520,7 @@ struct TodoView: View {
                 }
             }
             Button("Delete", systemImage: "trash", role: .destructive) {
-                let targets = batchableTasks.filter { selectedTaskIds.contains($0.id) }
-                selectedTaskIds = []
-                deleteTasks(targets)
+                deleteTasks(batchableTasks.filter { selectedTaskIds.contains($0.id) })
             }
             Spacer()
             Button("Done") {
@@ -514,13 +543,106 @@ struct TodoView: View {
         }
     }
 
-    /// The one way tasks are deleted from this view (row menu, swipe, batch bar).
+    /// The one way tasks are deleted from this view (row menu, swipe, batch bar, keyboard).
+    /// More than one asks first; every delete offers Undo.
     private func deleteTasks(_ tasks: [TaskRecord]) {
+        guard !tasks.isEmpty else { return }
+        if tasks.count > 1 {
+            pendingBatchDelete = tasks
+        } else {
+            performDelete(tasks)
+        }
+    }
+
+    private func performDelete(_ tasks: [TaskRecord]) {
+        // Bottom-up inside each note, so an earlier delete never shifts a later task's line.
+        let ordered = tasks.sorted { ($0.noteId, $0.line) > ($1.noteId, $1.line) }
+        selectedTaskIds.subtract(tasks.map(\.id))
         Task {
-            for task in tasks {
-                await service.deleteTask(task)
+            var deleted: [DeletedTask] = []
+            for task in ordered {
+                if let receipt = await service.deleteTask(task) {
+                    deleted.append(receipt)
+                }
+            }
+            guard !deleted.isEmpty else {
+                undoCenter.show(
+                    "Couldn't delete: the note changed. Try again.",
+                    systemImage: "exclamationmark.triangle", isError: true
+                )
+                return
+            }
+            undoCenter.show(
+                Self.deletedMessage(deleted, requested: tasks.count),
+                systemImage: "trash", actionTitle: "Undo"
+            ) {
+                await restoreDeleted(deleted)
             }
         }
+    }
+
+    /// Last deleted, first restored: each receipt's index is valid again once the ones
+    /// deleted after it are back.
+    private func restoreDeleted(_ deleted: [DeletedTask]) async {
+        var failed: [DeletedTask] = []
+        var appended = 0
+        for item in deleted.reversed() {
+            switch await service.restoreDeletedTask(item) {
+            case .restored(.appended): appended += 1
+            case .restored: break
+            case .failed: failed.append(item)
+            }
+        }
+        if !failed.isEmpty {
+            let retry = Array(failed.reversed())
+            undoCenter.show(
+                Self.restoreFailedMessage(failed.count),
+                systemImage: "exclamationmark.triangle", actionTitle: "Try Again", isError: true
+            ) {
+                await restoreDeleted(retry)
+            }
+        } else {
+            undoCenter.show(
+                Self.restoredMessage(deleted, appended: appended), systemImage: "arrow.uturn.backward"
+            )
+        }
+    }
+
+    private static func quotedTitle(_ item: DeletedTask) -> String {
+        let title = item.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        return "\u{201C}\(title.isEmpty ? "untitled task" : title)\u{201D}"
+    }
+
+    private static func deletedMessage(_ deleted: [DeletedTask], requested: Int) -> String {
+        if deleted.count == 1, let item = deleted.first {
+            let nested = item.removed.lines.count - 1
+            if nested > 0 {
+                return "Deleted \(quotedTitle(item)) and \(nested) nested line\(nested == 1 ? "" : "s")"
+            }
+            return "Deleted \(quotedTitle(item))"
+        }
+        if deleted.count < requested {
+            return "Deleted \(deleted.count) of \(requested) tasks"
+        }
+        return "Deleted \(deleted.count) tasks"
+    }
+
+    private static func restoredMessage(_ deleted: [DeletedTask], appended: Int) -> String {
+        if deleted.count == 1, let item = deleted.first {
+            if appended > 0 {
+                return "Restored. The note had changed, so the task is at the end of it."
+            }
+            return "Restored \(quotedTitle(item))"
+        }
+        if appended > 0 {
+            return "Restored \(deleted.count) tasks. \(appended) went to the end of their notes "
+                + "because the notes had changed."
+        }
+        return "Restored \(deleted.count) tasks"
+    }
+
+    private static func restoreFailedMessage(_ count: Int) -> String {
+        "Couldn't restore \(count) task\(count == 1 ? "" : "s"): the note is missing or locked."
     }
 
     /// Things-style Logbook: completed tasks grouped by day, newest first.
