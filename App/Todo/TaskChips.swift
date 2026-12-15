@@ -1,3 +1,4 @@
+import DesignKit
 import IndexKit
 import SwiftUI
 
@@ -6,40 +7,24 @@ import SwiftUI
 /// are deterministic from a fixed palette, overridable per label (stored
 /// in AppStorage as JSON {label: paletteIndex}).
 enum TaskChipStyle {
-    static let palette: [Color] = [.blue, .green, .orange, .purple, .pink, .teal, .indigo, .brown]
-
     /// Todoist convention: P1 red, P2 orange, P3 blue, P4/none muted.
     static func priorityColor(_ priority: Int?) -> Color {
-        switch priority {
-        case 1: .red
-        case 2: .orange
-        case 3: .blue
-        default: .secondary
-        }
+        DS.Palette.priority(priority).chipText
     }
 
     /// `?kind` chip tint — the meeting vocabulary's colors, shared with
     /// Reading mode so a `?waiting` token is orange everywhere. nil kind
     /// (a bare `@person` item) reads as delegated.
     static func kindColor(_ kind: String?) -> Color {
-        switch kind {
-        case "discuss": .teal
-        case "waiting": .orange
-        case "next": .green
-        case "someday": .gray
-        case "followup": .blue
-        default: .indigo
-        }
+        DS.Palette.kind(kind).chipText
+    }
+
+    static func labelHue(_ label: String) -> DS.Hue {
+        DS.Palette.labelHue(for: label, override: overrides()[label])
     }
 
     static func labelColor(_ label: String) -> Color {
-        if let index = overrides()[label], palette.indices.contains(index) {
-            return palette[index]
-        }
-        // Deterministic hash → palette (stable across launches; hashValue
-        // is seeded per-process, so fold unicode scalars instead).
-        let folded = label.unicodeScalars.reduce(5381) { ($0 << 5) &+ $0 &+ Int($1.value) }
-        return palette[abs(folded) % palette.count]
+        labelHue(label).chipText
     }
 
     static func setLabelColor(_ label: String, paletteIndex: Int?) {
@@ -63,12 +48,8 @@ struct PriorityChip: View {
 
     var body: some View {
         if let priority {
-            Text("P\(priority)")
-                .font(.caption2.weight(.bold))
-                .padding(.horizontal, 5)
-                .padding(.vertical, 1)
-                .background(TaskChipStyle.priorityColor(priority).opacity(0.16), in: Capsule())
-                .foregroundStyle(TaskChipStyle.priorityColor(priority))
+            ChipView("P\(priority)", hue: DS.Palette.priority(priority))
+                .accessibilityLabel("Priority \(priority)")
         }
     }
 }
@@ -79,23 +60,10 @@ struct MeetingChip: View {
     let assignee: String?
     let kind: String?
 
-    private var tint: Color {
-        TaskChipStyle.kindColor(kind)
-    }
-
     var body: some View {
         if assignee != nil || kind != nil {
-            HStack(spacing: 3) {
-                Image(systemName: "person.3")
-                    .font(.system(size: 8))
-                Text(assignee.map { "@" + $0 } ?? (kind ?? ""))
-            }
-            .font(.caption2.weight(.medium))
-            .padding(.horizontal, 5)
-            .padding(.vertical, 1)
-            .background(tint.opacity(0.16), in: Capsule())
-            .foregroundStyle(tint)
-            .help(helpText)
+            ChipView(assignee.map { "@" + $0 } ?? (kind ?? ""), hue: DS.Palette.kind(kind), systemImage: "person.3")
+                .help(helpText)
         }
     }
 
@@ -116,19 +84,14 @@ struct LabelChips: View {
 
     var body: some View {
         ForEach(labels, id: \.self) { label in
-            Text("#" + label)
-                .font(.caption2.weight(.medium))
-                .padding(.horizontal, 5)
-                .padding(.vertical, 1)
-                .background(TaskChipStyle.labelColor(label).opacity(0.16), in: Capsule())
-                .foregroundStyle(TaskChipStyle.labelColor(label))
+            ChipView("#" + label, hue: TaskChipStyle.labelHue(label))
                 .contextMenu {
                     Picker("Color", selection: Binding(
                         get: { -1 },
                         set: { TaskChipStyle.setLabelColor(label, paletteIndex: $0 >= 0 ? $0 : nil) }
                     )) {
                         Text("Auto").tag(-1)
-                        ForEach(0 ..< TaskChipStyle.palette.count, id: \.self) { index in
+                        ForEach(0 ..< DS.Palette.labels.count, id: \.self) { index in
                             Label("Color \(index + 1)", systemImage: "circle.fill").tag(index)
                         }
                     }

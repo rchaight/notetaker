@@ -1,3 +1,4 @@
+import DesignKit
 import IndexKit
 import SwiftUI
 import TaskEngine
@@ -334,7 +335,7 @@ struct TodoView: View {
                         Label(mode.rawValue, systemImage: Self.modeIcon(mode))
                             .contentShape(Rectangle())
                             .listRowBackground(
-                                viewMode == mode ? Color.accentColor.opacity(0.18) : Color.clear
+                                viewMode == mode ? DS.Colors.selectedFill : Color.clear
                             )
                             .onTapGesture { viewModeRaw = mode.rawValue }
                     }
@@ -345,7 +346,7 @@ struct TodoView: View {
                             Label(saved, systemImage: "line.3.horizontal.decrease")
                                 .contentShape(Rectangle())
                                 .listRowBackground(
-                                    filterText == saved ? Color.accentColor.opacity(0.18) : Color.clear
+                                    filterText == saved ? DS.Colors.selectedFill : Color.clear
                                 )
                                 .onTapGesture {
                                     filterText = filterText == saved ? "" : saved
@@ -493,7 +494,9 @@ struct TodoView: View {
                 }
             }
             Button("Delete", systemImage: "trash", role: .destructive) {
-                batch { await service.deleteTask($0) }
+                let targets = batchableTasks.filter { selectedTaskIds.contains($0.id) }
+                selectedTaskIds = []
+                deleteTasks(targets)
             }
             Spacer()
             Button("Done") {
@@ -512,6 +515,15 @@ struct TodoView: View {
         Task {
             for task in targets {
                 await operation(task)
+            }
+        }
+    }
+
+    /// The one way tasks are deleted from this view (row menu, swipe, batch bar).
+    private func deleteTasks(_ tasks: [TaskRecord]) {
+        Task {
+            for task in tasks {
+                await service.deleteTask(task)
             }
         }
     }
@@ -707,7 +719,7 @@ struct TodoView: View {
                 } label: {
                     Image(systemName: completing ? "checkmark.circle.fill" : "circle")
                         .font(.title3)
-                        .foregroundStyle(completing ? Color.secondary : priorityColor(task.priority))
+                        .foregroundStyle(completing ? Color.secondary : DS.Palette.priority(task.priority).fill)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Complete task")
@@ -738,7 +750,7 @@ struct TodoView: View {
         .padding(.vertical, density.rowPadding)
         .opacity(completing ? 0.45 : 1)
         .listRowBackground(
-            selectionMode && selected ? Color.accentColor.opacity(0.14) : Color.clear
+            selectionMode && selected ? DS.Colors.selectedFill : Color.clear
         )
         .contextMenu {
             Button("Open Details", systemImage: "rectangle.expand.vertical") {
@@ -764,7 +776,7 @@ struct TodoView: View {
                 Task { await service.reschedule(task, due: Self.tomorrowISO()) }
             }
             Button("Delete Task", systemImage: "trash", role: .destructive) {
-                Task { await service.deleteTask(task) }
+                deleteTasks([task])
             }
         }
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
@@ -777,7 +789,7 @@ struct TodoView: View {
         }
         .swipeActions(edge: .trailing) {
             Button(role: .destructive) {
-                Task { await service.deleteTask(task) }
+                deleteTasks([task])
             } label: {
                 Label("Delete", systemImage: "trash")
             }
@@ -831,14 +843,5 @@ struct TodoView: View {
 
     private func noteName(_ noteId: String) -> String {
         URL(fileURLWithPath: noteId).deletingPathExtension().lastPathComponent
-    }
-
-    private func priorityColor(_ priority: Int?) -> Color {
-        switch priority {
-        case 1: .red
-        case 2: .orange
-        case 3: .blue
-        default: .secondary
-        }
     }
 }

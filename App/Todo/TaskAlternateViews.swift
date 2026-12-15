@@ -1,3 +1,4 @@
+import DesignKit
 import IndexKit
 import SwiftUI
 import TaskEngine
@@ -45,7 +46,7 @@ struct TaskBoardView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(title)
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(bucket == .overdue ? .red : .secondary)
+                            .foregroundStyle(bucket == .overdue ? DS.Colors.dangerText : Color.secondary)
                         ForEach(grouped[bucket] ?? []) { task in
                             TaskCard(task: task, progress: subtaskProgress[task.id], onComplete: onComplete)
                                 .draggable(task.id)

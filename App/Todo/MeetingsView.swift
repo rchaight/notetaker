@@ -1,3 +1,4 @@
+import DesignKit
 import IndexKit
 import SwiftUI
 import TaskEngine
@@ -86,8 +87,8 @@ struct MeetingsView: View {
                                 .font(.caption.weight(.semibold))
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 1)
-                                .background(Color.accentColor.opacity(0.18), in: Capsule())
-                                .foregroundStyle(Color.accentColor)
+                                .background(DS.Colors.selectedFill, in: Capsule())
+                                .foregroundStyle(.primary)
                         }
                     }
                     .tag(entry.person)
@@ -173,7 +174,7 @@ struct MeetingsView: View {
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
-            .background(Color.headerBackground)
+            .background(DS.Colors.surfaceHeader)
             Divider()
             personList(
                 person: person, discuss: discuss, delegated: delegated,
@@ -456,17 +457,5 @@ struct MeetingRunView: View {
         }
         .padding(20)
         .sheetFrame(minWidth: 460, minHeight: 420)
-    }
-}
-
-extension Color {
-    /// Opaque header ground — translucent bars let content ghost through
-    /// (user report).
-    static var headerBackground: Color {
-        #if os(macOS)
-            Color(nsColor: .windowBackgroundColor)
-        #else
-            Color(uiColor: .systemBackground)
-        #endif
     }
 }
