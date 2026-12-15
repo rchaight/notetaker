@@ -149,7 +149,7 @@ public enum EditRestyle {
         guard let delta, old.folds.map(delta.mappedRange) == new.folds else { return nil }
 
         let ns = new.text as NSString
-        let paragraphs = paragraphs(touching: delta.newRange, in: ns)
+        let paragraphs = editedParagraphs(delta, from: old.text as NSString, to: ns)
         let neighbourhood = addingNeighbours(to: paragraphs, in: ns)
         var dirty = [neighbourhood]
         dirty += changedSpans(
@@ -168,13 +168,18 @@ public enum EditRestyle {
 
     // MARK: - The edited lines
 
-    /// Every paragraph `range` touches, the one starting at its end included:
-    /// after a pasted newline that one is the rest of the split line.
-    private static func paragraphs(touching range: NSRange, in ns: NSString) -> NSRange {
-        NSUnionRange(
-            ns.paragraphRange(for: NSRange(location: range.location, length: 0)),
-            ns.paragraphRange(for: NSRange(location: NSMaxRange(range), length: 0))
-        )
+    /// The paragraphs `delta` wrote into. The one starting at its end counts
+    /// when it is the rest of a line the edit split, not when it was a line of
+    /// its own before: AppKit reports a keystroke as replacing everything up
+    /// to the end of its line.
+    private static func editedParagraphs(
+        _ delta: EditDelta, from old: NSString, to new: NSString
+    ) -> NSRange {
+        let paragraphs = new.paragraphRange(for: delta.newRange)
+        let oldEnd = NSRange(location: NSMaxRange(delta.oldRange), length: 0)
+        guard old.paragraphRange(for: oldEnd).location != oldEnd.location else { return paragraphs }
+        let newEnd = NSRange(location: NSMaxRange(delta.newRange), length: 0)
+        return NSUnionRange(paragraphs, new.paragraphRange(for: newEnd))
     }
 
     /// One paragraph more on each side: a layout fragment's drawing can

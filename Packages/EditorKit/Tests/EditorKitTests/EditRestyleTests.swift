@@ -505,6 +505,20 @@ struct DirtyWindowTests {
         #expect(dirty.allSatisfy { $0.location > start }, "\(dirty)")
     }
 
+    /// AppKit reports a keystroke as replacing the rest of its line too.
+    @Test func aRangeReportedToTheLineEndStaysOnItsLine() throws {
+        let line = "one line of text\n"
+        let old = filler + line + "\n" + filler
+        let start = (filler as NSString).length
+        let new = (old as NSString).replacingCharacters(in: NSRange(location: start + 3, length: 0), with: "x")
+        let dirty = try #require(EditRestyle.dirtyWindows(
+            from: snapshot(old, caret: nil), to: snapshot(new, caret: nil),
+            edited: NSRange(location: start + 3, length: (line as NSString).length - 2),
+            fullPassShare: always
+        ))
+        #expect(dirty == [NSRange(location: start - 1, length: (line as NSString).length + 3)])
+    }
+
     /// Links and tasks below the edit only move.
     @Test func wikilinksAndTasksBelowAreNotTouched() throws {
         let tail = "see [[Plan]] and #tag\n\n- [ ] task\n- [x] done\n\n"
@@ -607,7 +621,6 @@ struct EditRestyleBoundTests {
         /// What the storage reports while it is listened to.
         private final class Recorder: NSObject {
             private(set) var attributeEdits: [NSRange] = []
-            var events: [String] = []
 
             init(_ storage: NSTextStorage) {
                 super.init()
@@ -622,16 +635,13 @@ struct EditRestyleBoundTests {
             }
 
             @objc private func processed(_ notification: Notification) {
-                guard let storage = notification.object as? NSTextStorage else { return }
-                events.append("m\(storage.editedMask.rawValue)@\(storage.editedRange.location)+"
-                    + "\(storage.editedRange.length)d\(storage.changeInLength)")
-                guard storage.editedMask.contains(.editedAttributes) else { return }
+                guard let storage = notification.object as? NSTextStorage,
+                      storage.editedMask.contains(.editedAttributes) else { return }
                 attributeEdits.append(storage.editedRange)
             }
         }
 
         private nonisolated(unsafe) static var keepAlive: [Any] = []
-        private nonisolated(unsafe) static var diag: Recorder?
 
         private func editor(
             _ text: String, caret: Int = 0, live: Bool = true
@@ -639,9 +649,7 @@ struct EditRestyleBoundTests {
             let box = Box()
             box.text = text
             let coordinator = MarkdownEditor.Coordinator(
-                text: Binding(get: { box.text }, set: { box.text = $0
-                    Self.diag?.events.append("DID")
-                }), theme: .default
+                text: Binding(get: { box.text }, set: { box.text = $0 }), theme: .default
             )
             let textView = MarkdownTextView.makeTextKit2()
             textView.frame = NSRect(x: 0, y: 0, width: 600, height: 400)
@@ -668,22 +676,24 @@ struct EditRestyleBoundTests {
             #expect(difference == nil, comment, sourceLocation: sourceLocation)
         }
 
+        /// Outside a running app, undo changes the text without telling the
+        /// delegate, so the test does.
+        private func deliverChange(_ textView: NSTextView, _ coordinator: MarkdownEditor.Coordinator) {
+            guard coordinator.text.wrappedValue != textView.string else { return }
+            coordinator.textDidChange(Notification(name: NSText.didChangeNotification, object: textView))
+        }
+
         @Test(arguments: ["words, a", "let second", "open task"])
         func aKeystrokeTouchesNoOtherLine(_ needle: String) throws {
             let caret = middle(needle).location + 3
             let (textView, coordinator) = editor(longNote, caret: caret)
             let storage = try #require(textView.textStorage)
-            let diag = Recorder(storage)
-            Self.diag = diag
             textView.insertText("x", replacementRange: NSRange(location: caret, length: 0))
-            diag.events.append("AFTER")
 
             let recorder = Recorder(storage)
             coordinator.restyleAfterEdit(textView)
             recorder.stop()
-            diag.stop()
             let bound = threeParagraphs(at: caret, in: textView.string)
-            Issue.record("error: DIAG key \(needle) caret \(caret) bound \(bound) \(diag.events.prefix(20))")
             #expect(!recorder.attributeEdits.isEmpty)
             #expect(
                 recorder.attributeEdits.allSatisfy { NSUnionRange($0, bound) == bound },
@@ -703,13 +713,9 @@ struct EditRestyleBoundTests {
             undoManager.groupsByEvent = false
 
             func edit(_ string: String, over range: NSRange, _ name: Comment) throws {
-                let diag = try Recorder(#require(textView.textStorage))
-                Self.diag = diag
                 undoManager.beginUndoGrouping()
                 textView.insertText(string, replacementRange: range)
                 undoManager.endUndoGrouping()
-                diag.stop()
-                Issue.record("error: DIAG \(live) \(name) \(range) \(diag.events.prefix(20))")
                 try expectFullPass(textView, coordinator, name)
             }
             let line = (text as NSString).paragraphRange(for: NSRange(location: start, length: 0)).location
@@ -722,21 +728,13 @@ struct EditRestyleBoundTests {
                 over: NSRange(location: start, length: 400), "a paste over several blocks"
             )
             while undoManager.canUndo {
-                let diag = try Recorder(#require(textView.textStorage))
-                Self.diag = diag
                 undoManager.undo()
-                diag.stop()
-                let state = try firstDifference(
-                    attributeDump(#require(textView.textStorage)),
-                    attributeDump(fullyStyled(snapshot(
-                        textView.string, caret: live ? textView.selectedRange() : nil
-                    ))), in: textView.string
-                )
-                Issue.record("error: DIAG \(live) undo \(diag.events.prefix(20)) \(state ?? "same")")
+                deliverChange(textView, coordinator)
                 try expectFullPass(textView, coordinator, "undo")
             }
             #expect(textView.string == text)
             undoManager.redo()
+            deliverChange(textView, coordinator)
             try expectFullPass(textView, coordinator, "redo")
         }
 
