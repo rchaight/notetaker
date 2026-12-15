@@ -717,32 +717,36 @@ final class VaultIndexService {
     /// "Blocked by": gives `target` a ^block-id when needed and appends
     /// blockedby:^id to `dependent`. Both lines live in the same note; one
     /// read→rewrite→write pass keeps it atomic.
-    func addDependency(dependent: TaskRecord, target: TaskRecord) async {
+    /// Returns the dependent's new raw line when the note was written (so a caller holding the
+    /// dependent can find it again), nil when nothing was written.
+    @discardableResult
+    func addDependency(dependent: TaskRecord, target: TaskRecord) async -> String? {
         guard let root, let indexer, dependent.noteId == target.noteId,
-              dependent.id != target.id else { return }
+              dependent.id != target.id else { return nil }
         await beforeNoteMutation?(dependent.noteId)
         let url = root.appendingPathComponent(dependent.noteId)
         guard var contents = try? await store.readString(at: url),
               let targetLine = TaskLineToggler.locate(
                   contents: contents, anchorLine: target.line, expectedRawLine: target.rawLine
               )
-        else { return }
+        else { return nil }
         let (newTargetLine, blockId) = TaskLineRewriter.ensuringBlockId(target.rawLine)
         if newTargetLine != target.rawLine {
             contents = TaskLineToggler.replacingLine(contents, at: targetLine, with: newTargetLine)
         }
         guard let dependentLine = TaskLineToggler.locate(
             contents: contents, anchorLine: dependent.line, expectedRawLine: dependent.rawLine
-        ) else { return }
+        ) else { return nil }
         let newDependentLine = TaskLineRewriter.addingDependency(dependent.rawLine, on: blockId)
         guard newDependentLine != dependent.rawLine || newTargetLine != target.rawLine
-        else { return }
+        else { return nil }
         contents = TaskLineToggler.replacingLine(contents, at: dependentLine, with: newDependentLine)
         try? await store.writeString(contents, to: url)
         try? indexer.index(noteId: dependent.noteId, contents: contents, modifiedAt: nil)
         knownMTimes[dependent.noteId] = nil
         tasksVersion += 1
         onNoteMutated?(dependent.noteId)
+        return newDependentLine
     }
 
     /// Creates a project note (frontmatter-marked) at the vault root and
