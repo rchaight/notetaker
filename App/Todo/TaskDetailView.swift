@@ -123,6 +123,7 @@ struct TaskDetailView: View {
                         .foregroundStyle(task.checked ? Color.secondary : Color.accentColor)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(task.checked ? "Reopen" : "Complete")
                 .help(task.checked ? "Reopen" : "Complete")
                 TextField("Task", text: $titleText, axis: .vertical)
                     .font(.title3)

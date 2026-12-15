@@ -68,12 +68,16 @@ struct CalendarView: View {
 
     private var header: some View {
         HStack(spacing: 10) {
-            Button { step(-1) } label: { Image(systemName: "chevron.left") }
-                .help(isWeek ? "Previous week" : "Previous day")
+            Button { step(-1) } label: {
+                IconLabel(isWeek ? "Previous Week" : "Previous Day", systemImage: "chevron.left")
+            }
+            .help(isWeek ? "Previous week" : "Previous day")
             Button("Today") { anchor = calendar.startOfDay(for: Date()) }
                 .help("Jump to today")
-            Button { step(1) } label: { Image(systemName: "chevron.right") }
-                .help(isWeek ? "Next week" : "Next day")
+            Button { step(1) } label: {
+                IconLabel(isWeek ? "Next Week" : "Next Day", systemImage: "chevron.right")
+            }
+            .help(isWeek ? "Next week" : "Next day")
             Picker("Range", selection: $rangeMode) {
                 Text("Day").tag("day")
                 Text("Week").tag("week")
@@ -234,6 +238,9 @@ struct CalendarView: View {
                 expanded.remove(key)
             }
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityValue(expanded.contains(key) ? "Expanded" : "Collapsed")
         .listRowBackground(current ? DS.Colors.currentFill : Color.clear)
     }
 

@@ -89,6 +89,7 @@ struct MeetingsView: View {
                                 .padding(.vertical, 1)
                                 .background(DS.Colors.selectedFill, in: Capsule())
                                 .foregroundStyle(.primary)
+                                .accessibilityLabel("\(entry.discuss) to discuss")
                         }
                     }
                     .tag(entry.person)
@@ -398,10 +399,12 @@ struct MeetingRunView: View {
                                 ? Color.green : Color.accentColor)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel(covered.contains(item.id) ? "Mark Not Covered" : "Mark Covered")
                     Text(item.text)
                         .font(.title3)
                         .strikethrough(covered.contains(item.id))
                 }
+                .accessibilityElement(children: .combine)
                 .padding(.vertical, 4)
             }
             .listStyle(.plain)
