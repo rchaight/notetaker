@@ -26,9 +26,10 @@ extension UserDefaults: EditorFontStore {
 /// `sourceModeMonospace` toggle, then that toggle is never read again.
 public enum EditorFontPreferences {
     public static let minSize: CGFloat = 11
-    public static let maxSize: CGFloat = 28
-    /// The system's Body size (see `MarkdownTheme.systemBodySize`).
-    public static let defaultSize: CGFloat = MarkdownTheme.systemBodySize
+    public static let maxSize: CGFloat = 40
+    /// The body size at the standard text size (`EditorTextScaling.referenceBodySize`): sizes are
+    /// stored relative to it and multiplied by the system text-size ratio at display time.
+    public static let defaultSize: CGFloat = EditorTextScaling.referenceBodySize
     public static let defaultDesign = "system"
 
     /// "system" | "serif" | "rounded" | "mono" — the vocabulary
@@ -61,6 +62,14 @@ public enum EditorFontPreferences {
         min(max(size, minSize), maxSize)
     }
 
+    /// One ⌘= / ⌘− step. Never moves against `delta`: a stored size outside
+    /// `minSize ... maxSize` (the text-size conversion can store one below
+    /// `minSize`) steps by `delta` or stays put, instead of jumping to the
+    /// range's edge.
+    public static func stepped(_ size: CGFloat, by delta: CGFloat) -> CGFloat {
+        min(max(size + delta, min(minSize, size)), max(maxSize, size))
+    }
+
     /// Reads a mode's current design + size, clamping the size and falling
     /// back to defaults for anything unset or unrecognized.
     public static func resolve(mode: EditorMode, store: EditorFontStore) -> (design: String, size: CGFloat) {
@@ -71,11 +80,77 @@ public enum EditorFontPreferences {
         return (design, clamp(CGFloat(rawSize)))
     }
 
-    /// Runs once, safe to call on every launch: if `sourceFontDesign` is
-    /// already set this is a no-op, so a second run changes nothing.
-    public static func migrateIfNeeded(store: EditorFontStore) {
+    /// Safe to call on every launch: each step is guarded by its own flag or
+    /// key, so a second run changes nothing. The text-size conversion runs
+    /// first, on the sizes stored before this launch, so the two older steps
+    /// only ever write values that are already relative to the reference.
+    public static func migrateIfNeeded(
+        store: EditorFontStore,
+        systemBodySize: CGFloat = MarkdownTheme.systemBodySize,
+        referenceBodySize: CGFloat = EditorTextScaling.referenceBodySize
+    ) {
+        migrateToTextSizeRelative(store: store, systemBodySize: systemBodySize, referenceBodySize: referenceBodySize)
         migrateLegacyKeys(store: store)
         migrateToSystemSizes(store: store)
+    }
+
+    /// Sizes used to be absolute points; they are now relative to the standard text size and
+    /// scaled by the system text-size ratio at display time. Once, convert every stored size
+    /// to the largest whole size whose display is no larger than before (Robert, 2026-12-15:
+    /// nothing grows). Most sizes look exactly the same; rounding can make a few 1 pt smaller.
+    /// The result may be below `minSize`: the display path does not clamp stored sizes, and
+    /// clamping here would enlarge a small size at a large text size.
+    private static let textSizeRelativeMigrationKey = "fontSizesRelativeToTextSizeV1"
+    static let minStoredSize = 1.0
+
+    private static func migrateToTextSizeRelative(
+        store: EditorFontStore,
+        systemBodySize: CGFloat,
+        referenceBodySize: CGFloat
+    ) {
+        guard store.get(textSizeRelativeMigrationKey) == nil else { return }
+        if systemBodySize != referenceBodySize, systemBodySize > 0 {
+            // On an install that never ran the system-sizes step, an exact 16 is the old fixed
+            // default: reset it here, before converting, so that step cannot later mistake a
+            // converted chosen size that happens to be 16 for that default.
+            let resetsOldDefault = store.get(systemSizesMigrationKey) == nil
+            for mode in [EditorMode.source, .live, .reading] {
+                let sizeKey = keys(for: mode).size
+                guard let stored = store.get(sizeKey) as? Double else { continue }
+                if resetsOldDefault, stored == previousDefaultSize {
+                    store.set(sizeKey, Double(referenceBodySize))
+                } else {
+                    store.set(
+                        sizeKey,
+                        relativeSize(
+                            forAbsolute: stored, systemBodySize: systemBodySize, referenceBodySize: referenceBodySize
+                        )
+                    )
+                }
+            }
+            if resetsOldDefault {
+                store.set(systemSizesMigrationKey, true)
+            }
+        }
+        store.set(textSizeRelativeMigrationKey, true)
+    }
+
+    /// The largest whole size, at most `maxSize`, that displays no larger than `stored` did.
+    static func relativeSize(
+        forAbsolute stored: Double, systemBodySize: CGFloat, referenceBodySize: CGFloat
+    ) -> Double {
+        var size = min(
+            max((stored * Double(referenceBodySize) / Double(systemBodySize)).rounded(), minStoredSize),
+            Double(maxSize)
+        )
+        while size > minStoredSize, displayed(size, systemBodySize, referenceBodySize) > stored {
+            size -= 1
+        }
+        return size
+    }
+
+    private static func displayed(_ size: Double, _ body: CGFloat, _ reference: CGFloat) -> Double {
+        Double(EditorTextScaling.effectiveSize(stored: CGFloat(size), bodySize: body, referenceBodySize: reference))
     }
 
     /// The default used to be a fixed 16 pt and the legacy migration above wrote it into

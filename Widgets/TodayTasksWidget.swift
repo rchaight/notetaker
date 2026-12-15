@@ -1,3 +1,4 @@
+import DesignKit
 import SwiftUI
 import WidgetKit
 
@@ -75,7 +76,7 @@ struct TodayTasksWidgetView: View {
                     HStack(spacing: 6) {
                         Image(systemName: "circle")
                             .font(.caption2)
-                            .foregroundStyle(item.priority.map { $0 <= 2 ? Color.red : .accentColor } ?? .accentColor)
+                            .foregroundStyle(item.priority.map { DS.Palette.priority($0).fill } ?? Color.accentColor)
                         Text(item.text)
                             .font(.caption)
                             .lineLimit(1)

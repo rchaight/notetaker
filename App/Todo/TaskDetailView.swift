@@ -123,6 +123,7 @@ struct TaskDetailView: View {
                         .foregroundStyle(task.checked ? Color.secondary : Color.accentColor)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(task.checked ? "Reopen" : "Complete")
                 .help(task.checked ? "Reopen" : "Complete")
                 TextField("Task", text: $titleText, axis: .vertical)
                     .font(.title3)
@@ -227,22 +228,11 @@ struct TaskDetailView: View {
                     Spacer()
                 }
                 ForEach(subtasks) { subtask in
-                    HStack(spacing: 8) {
-                        Button {
-                            Task { await service.toggle(subtask) }
-                        } label: {
-                            Image(systemName: subtask.checked
-                                ? "checkmark.circle.fill" : "circle")
-                                .foregroundStyle(subtask.checked
-                                    ? Color.secondary : Color.accentColor)
-                        }
-                        .buttonStyle(.plain)
-                        .help(subtask.checked ? "Reopen" : "Complete")
-                        Text(subtask.text)
-                            .strikethrough(subtask.checked)
-                            .foregroundStyle(subtask.checked ? .secondary : .primary)
-                        Spacer()
-                    }
+                    TaskRow(
+                        task: subtask,
+                        style: .subtask,
+                        actions: TaskRow.Actions(toggle: { task in Task { await service.toggle(task) } })
+                    )
                     .padding(.leading, 4)
                 }
                 HStack(spacing: 8) {

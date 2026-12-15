@@ -1,3 +1,4 @@
+import DesignKit
 import IndexKit
 import SwiftUI
 import TaskEngine
@@ -6,9 +7,8 @@ import TaskEngine
 struct TaskBoardView: View {
     let grouped: [SmartBucket: [TaskRecord]]
     let subtaskProgress: [String: (done: Int, total: Int)]
-    let onComplete: (TaskRecord) -> Void
-    /// Drop-to-reschedule: nil ISO day clears the due date (Inbox).
-    var onReschedule: (TaskRecord, String?) -> Void = { _, _ in }
+    /// `reschedule` is also the drop handler: a nil ISO day clears the due date (Inbox).
+    let actions: TaskRow.Actions
 
     private static let columns: [(SmartBucket, String)] = [
         (.overdue, "Overdue"), (.today, "Today"), (.upcoming, "Upcoming"), (.inbox, "Inbox"),
@@ -45,9 +45,9 @@ struct TaskBoardView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(title)
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(bucket == .overdue ? .red : .secondary)
+                            .foregroundStyle(bucket == .overdue ? DS.Colors.dangerText : Color.secondary)
                         ForEach(grouped[bucket] ?? []) { task in
-                            TaskCard(task: task, progress: subtaskProgress[task.id], onComplete: onComplete)
+                            TaskRow(task: task, style: .card, progress: subtaskProgress[task.id], actions: actions)
                                 .draggable(task.id)
                         }
                         if (grouped[bucket] ?? []).isEmpty {
@@ -58,14 +58,14 @@ struct TaskBoardView: View {
                     }
                     .frame(width: 230, alignment: .topLeading)
                     .padding(10)
-                    .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 10))
+                    .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: DS.Radius.panel))
                     .dropDestination(for: String.self) { ids, _ in
                         guard case let .some(due) = Self.dropDue(for: bucket) else { return false }
                         let tasks = allTasks()
                         var accepted = false
                         for id in ids {
                             if let task = tasks.first(where: { $0.id == id }) {
-                                onReschedule(task, due)
+                                actions.reschedule?(task, due)
                                 accepted = true
                             }
                         }
@@ -81,8 +81,7 @@ struct TaskBoardView: View {
 /// Agenda: chronological sections by due date; undated at the end.
 struct TaskAgendaView: View {
     let tasks: [TaskRecord]
-    let onComplete: (TaskRecord) -> Void
-    var onReschedule: (TaskRecord, String?) -> Void = { _, _ in }
+    let actions: TaskRow.Actions
 
     private var byDate: [(String, [TaskRecord])] {
         let dated = Dictionary(grouping: tasks.filter { $0.dueDate != nil }) { $0.dueDate! }
@@ -97,9 +96,9 @@ struct TaskAgendaView: View {
     var body: some View {
         List {
             ForEach(byDate, id: \.0) { date, sectionTasks in
-                Section(date) {
+                Section(DueDateText.dayHeading(iso: date) ?? date) {
                     ForEach(sectionTasks) { task in
-                        AgendaRow(task: task, onComplete: onComplete)
+                        TaskRow(task: task, style: .compact, actions: actions)
                             .draggable(task.id)
                     }
                 }
@@ -109,7 +108,7 @@ struct TaskAgendaView: View {
                     var accepted = false
                     for id in ids {
                         if let task = tasks.first(where: { $0.id == id }) {
-                            onReschedule(task, due)
+                            actions.reschedule?(task, due)
                             accepted = true
                         }
                     }
@@ -123,7 +122,7 @@ struct TaskAgendaView: View {
 /// Eisenhower matrix: urgent = overdue/today, important = p1/p2.
 struct TaskMatrixView: View {
     let tasks: [TaskRecord]
-    let onComplete: (TaskRecord) -> Void
+    let actions: TaskRow.Actions
 
     private func quadrant(urgent: Bool, important: Bool) -> [TaskRecord] {
         tasks.filter { task in
@@ -165,69 +164,13 @@ struct TaskMatrixView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(tasks) { task in
-                        TaskCard(task: task, progress: nil, onComplete: onComplete)
+                        TaskRow(task: task, style: .card, actions: actions)
                     }
                 }
             }
         }
         .padding(8)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(tint.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
-    }
-}
-
-// MARK: - Shared pieces
-
-struct TaskCard: View {
-    let task: TaskRecord
-    let progress: (done: Int, total: Int)?
-    let onComplete: (TaskRecord) -> Void
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Button {
-                onComplete(task)
-            } label: {
-                Image(systemName: "circle")
-            }
-            .buttonStyle(.plain)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(task.text).font(.callout)
-                HStack(spacing: 6) {
-                    if let due = task.dueDate {
-                        Text(due)
-                    }
-                    PriorityChip(priority: task.priority)
-                    MeetingChip(assignee: task.assignee, kind: task.kind)
-                    if let progress {
-                        Text("\(progress.done)/\(progress.total)")
-                    }
-                }
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(8)
-        .background(.background, in: RoundedRectangle(cornerRadius: 8))
-    }
-}
-
-struct AgendaRow: View {
-    let task: TaskRecord
-    let onComplete: (TaskRecord) -> Void
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Button {
-                onComplete(task)
-            } label: {
-                Image(systemName: "circle")
-            }
-            .buttonStyle(.plain)
-            Text(task.text)
-            Spacer()
-            PriorityChip(priority: task.priority)
-        }
+        .background(tint.opacity(0.07), in: RoundedRectangle(cornerRadius: DS.Radius.panel))
     }
 }

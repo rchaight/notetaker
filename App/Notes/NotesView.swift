@@ -3,6 +3,7 @@ import AIKit
     import AppKit
 #endif
 import ConversionKit
+import DesignKit
 import EditorKit
 import IndexKit
 import MarkdownKit
@@ -31,6 +32,7 @@ struct NotesView: View {
     /// Menu-bar commands: this view performs the Notes-tab scopes and
     /// publishes what is enabled (see `ShellCommandBus`).
     let commands: ShellCommandBus
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// Remembered globally (Obsidian's default); per-note memory is a
     /// deliberate non-goal for now.
     @AppStorage("editorMode") private var editorMode = EditorMode.live
@@ -420,14 +422,18 @@ struct NotesView: View {
     /// new note · import document · add files/folders · sort · collapse.
     private var sidebarActionBar: some View {
         HStack(spacing: 4) {
-            actionIcon("square.and.pencil", "New note (⌘N)") {
+            actionIcon("square.and.pencil", "New Note", help: "New note (⌘N)") {
                 model.createNote()
             }
             sidebarMoreMenu
-            actionIcon("square.and.arrow.down", "Import a document (convert to markdown)") {
+            actionIcon(
+                "square.and.arrow.down", "Import Document", help: "Import a document (convert to markdown)"
+            ) {
                 showingImporter = true
             }
-            actionIcon("folder.badge.plus", "Add existing notes/folders to the vault") {
+            actionIcon(
+                "folder.badge.plus", "Add Files or Folders", help: "Add existing notes/folders to the vault"
+            ) {
                 showingVaultImporter = true
             }
             Spacer()
@@ -435,9 +441,10 @@ struct NotesView: View {
                 ProgressView()
                     .controlSize(.small)
                     .frame(width: 24, height: 24)
+                    .accessibilityLabel("Refreshing from iCloud")
                     .help("Refreshing from iCloud…")
             } else {
-                actionIcon("arrow.clockwise", "Refresh notes from iCloud (⌘R)") {
+                actionIcon("arrow.clockwise", "Refresh from iCloud", help: "Refresh notes from iCloud (⌘R)") {
                     Task { await refreshVault() }
                 }
             }
@@ -447,19 +454,18 @@ struct NotesView: View {
                     Label("Recently modified", systemImage: "clock").tag("modified")
                 }
             } label: {
-                Image(systemName: "arrow.up.arrow.down")
-                    .font(.system(size: 13))
+                IconLabel("Sort Order", systemImage: "arrow.up.arrow.down", density: .dense)
                     .foregroundStyle(.secondary)
-                    .frame(width: 24, height: 24)
-                    .contentShape(Rectangle())
             }
             .menuIndicator(.hidden)
             .buttonStyle(.plain)
             .help("Sort order")
-            actionIcon("rectangle.compress.vertical", "Collapse all folders") {
+            actionIcon("rectangle.compress.vertical", "Collapse All Folders", help: "Collapse all folders") {
                 expandedFolders.removeAll()
             }
-            actionIcon("trash", "Trash — restore or permanently delete notes") {
+            actionIcon(
+                "trash", "Trash", help: "Trash — restore or permanently delete notes"
+            ) {
                 showingTrash = true
             }
         }
@@ -519,11 +525,8 @@ struct NotesView: View {
                 }
             #endif
         } label: {
-            Image(systemName: "ellipsis.circle")
-                .font(.system(size: 13))
+            IconLabel("More", systemImage: "ellipsis.circle", density: .dense)
                 .foregroundStyle(.secondary)
-                .frame(width: 24, height: 24)
-                .contentShape(Rectangle())
         }
         .menuIndicator(.hidden)
         .buttonStyle(.plain)
@@ -540,17 +543,11 @@ struct NotesView: View {
     }
 
     private func actionIcon(
-        _ icon: String, _ help: String, action: @escaping () -> Void
+        _ icon: String, _ title: String, help: String,
+        isOn: Bool = false, action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) {
-            Image(systemName: icon)
-                .font(.system(size: 13))
-                .foregroundStyle(.secondary)
-                .frame(width: 24, height: 24)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help(help)
+        IconButton(title, systemImage: icon, help: help, density: .dense, action: action)
+            .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 
     private var noteList: some View {
@@ -712,14 +709,16 @@ struct NotesView: View {
                 if !savedSearches.isEmpty {
                     Section("Saved Searches") {
                         ForEach(savedSearches, id: \.self) { query in
-                            Label(query, systemImage: "magnifyingglass")
-                                .contentShape(Rectangle())
-                                .onTapGesture { searchText = query }
-                                .contextMenu {
-                                    Button("Delete", systemImage: "trash", role: .destructive) {
-                                        removeSearch(query)
-                                    }
+                            RowButton {
+                                searchText = query
+                            } label: {
+                                Label(query, systemImage: "magnifyingglass")
+                            }
+                            .contextMenu {
+                                Button("Delete", systemImage: "trash", role: .destructive) {
+                                    removeSearch(query)
                                 }
+                            }
                         }
                     }
                 }
@@ -815,12 +814,14 @@ struct NotesView: View {
             // receipt, so a newer toast restarts the timer and Undo (receipt -> nil) cancels it.
             .task(id: model.lastTrashed) {
                 guard model.lastTrashed != nil else { return }
+                AccessibilityNotification.Announcement("Moved to Trash. Undo available.").post()
                 try? await Task.sleep(for: .seconds(6))
                 guard !Task.isCancelled else { return }
                 model.dismissTrashNotice()
             }
             .task(id: model.trashFailure) {
-                guard model.trashFailure != nil else { return }
+                guard let failure = model.trashFailure else { return }
+                AccessibilityNotification.Announcement(failure).post()
                 try? await Task.sleep(for: .seconds(6))
                 guard !Task.isCancelled else { return }
                 model.dismissTrashNotice()
@@ -829,12 +830,14 @@ struct NotesView: View {
             // alert) is gone, so the window to undo isn't spent behind them.
             .task(id: renameToastKey) {
                 guard model.lastRenamed != nil, renameCandidate == nil, linkRetry == nil else { return }
+                AccessibilityNotification.Announcement("Renamed. Undo available.").post()
                 try? await Task.sleep(for: .seconds(6))
                 guard !Task.isCancelled else { return }
                 model.dismissRenameNotice()
             }
             .task(id: model.renameFailure) {
-                guard model.renameFailure != nil, model.lastRenamed == nil else { return }
+                guard let failure = model.renameFailure, model.lastRenamed == nil else { return }
+                AccessibilityNotification.Announcement(failure).post()
                 try? await Task.sleep(for: .seconds(6))
                 guard !Task.isCancelled else { return }
                 model.dismissRenameNotice()
@@ -864,7 +867,7 @@ struct NotesView: View {
             .font(.callout)
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
-            .background(Color.headerBackground, in: RoundedRectangle(cornerRadius: 8))
+            .background(DS.Colors.surfaceHeader, in: RoundedRectangle(cornerRadius: 8))
             .padding(.horizontal, 8)
             .padding(.bottom, 4)
         }
@@ -928,7 +931,7 @@ struct NotesView: View {
             .font(.callout)
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
-            .background(Color.headerBackground, in: RoundedRectangle(cornerRadius: 8))
+            .background(DS.Colors.surfaceHeader, in: RoundedRectangle(cornerRadius: 8))
             .padding(.horizontal, 8)
             .padding(.bottom, 4)
         } else if let failure = model.trashFailure {
@@ -1010,7 +1013,7 @@ struct NotesView: View {
                 titleRow
                 toolRow
             }
-            .background(Color.headerBackground)
+            .background(DS.Colors.surfaceHeader)
         }
 
         private var titleRow: some View {
@@ -1021,13 +1024,15 @@ struct NotesView: View {
                     .truncationMode(.middle)
                     // Double-click opens Rename (spec ux-phase2/04 + 05).
                     .onTapGesture(count: 2) { openRenameFromTitleRow() }
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityAction(named: "Rename") { openRenameFromTitleRow() }
                 Spacer(minLength: 8)
                 if let day = model.openDailyNoteDate {
                     HStack(spacing: 4) {
-                        actionIcon("chevron.backward", "Previous day") {
+                        actionIcon("chevron.backward", "Previous Day", help: "Previous day") {
                             stepDailyNote(from: day, by: -1)
                         }
-                        actionIcon("chevron.forward", "Next day") {
+                        actionIcon("chevron.forward", "Next Day", help: "Next day") {
                             stepDailyNote(from: day, by: 1)
                         }
                     }
@@ -1049,6 +1054,20 @@ struct NotesView: View {
                     .padding(.leading, 8)
                     .padding(.trailing, 16)
             }
+            .background { italicAlias }
+        }
+
+        /// ⇧⌘I, the pre-A6 key for Italic. A menu item has one key equivalent,
+        /// so the old one lives on an invisible button with a different key.
+        /// `.opacity(0)`, not `.hidden()`: a hidden view's shortcut is not registered.
+        /// Fallback: if ⇧⌘I does nothing on the device, delete this and its `.background`.
+        private var italicAlias: some View {
+            Button("Italic") { sendEditorCommand(.italic) }
+                .keyboardShortcut("i", modifiers: [.command, .shift])
+                .disabled(!ShellCommand.italic.isAvailable(commands))
+                .opacity(0)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
         }
 
         /// Double-clicking the title opens the Rename sheet (spec 05), the same
@@ -1090,11 +1109,8 @@ struct NotesView: View {
                 Divider()
                 overflowItem(.moveToTrash)
             } label: {
-                Image(systemName: "ellipsis.circle")
-                    .font(.system(size: 13))
+                IconLabel("Note Actions", systemImage: "ellipsis.circle", density: .dense)
                     .foregroundStyle(.secondary)
-                    .frame(width: 24, height: 24)
-                    .contentShape(Rectangle())
             }
             .menuIndicator(.hidden)
             .buttonStyle(.plain)
@@ -1132,7 +1148,7 @@ struct NotesView: View {
                 Divider().frame(height: 18)
                 noteActionBar
             }
-            .background(Color.headerBackground)
+            .background(DS.Colors.surfaceHeader)
         }
     #endif
 
@@ -1148,6 +1164,7 @@ struct NotesView: View {
                         .tag(mode)
                 #else
                     Image(systemName: mode.symbol)
+                        .accessibilityLabel(mode.title)
                         .help(mode.title)
                         .tag(mode)
                 #endif
@@ -1176,10 +1193,10 @@ struct NotesView: View {
         private var noteActionBar: some View {
             HStack(spacing: 4) {
                 if let day = model.openDailyNoteDate {
-                    actionIcon("chevron.backward", "Previous day") {
+                    actionIcon("chevron.backward", "Previous Day", help: "Previous day") {
                         stepDailyNote(from: day, by: -1)
                     }
-                    actionIcon("chevron.forward", "Next day") {
+                    actionIcon("chevron.forward", "Next Day", help: "Next day") {
                         stepDailyNote(from: day, by: 1)
                     }
                 }
@@ -1195,11 +1212,8 @@ struct NotesView: View {
                         Text(aiStatus)
                     }
                 } label: {
-                    Image(systemName: "sparkles")
-                        .font(.system(size: 13))
+                    IconLabel("AI Actions", systemImage: "sparkles", density: .dense)
                         .foregroundStyle(.secondary)
-                        .frame(width: 24, height: 24)
-                        .contentShape(Rectangle())
                 }
                 .menuIndicator(.hidden)
                 .buttonStyle(.plain)
@@ -1210,7 +1224,8 @@ struct NotesView: View {
                 if model.selectedID != nil, !model.lockedPlaceholder, editorMode != .reading {
                     actionIcon(
                         "text.badge.checkmark",
-                        languageToolConfigured
+                        "Proofread",
+                        help: languageToolConfigured
                             ? "Proofread with LanguageTool (⇧⌘P)"
                             : "Proofread — configure a LanguageTool URL in Settings › AI & Import"
                     ) {
@@ -1221,7 +1236,8 @@ struct NotesView: View {
                 if model.selectedID != nil, !model.lockedPlaceholder {
                     actionIcon(
                         model.selectedIsLockable ? "lock.open" : "lock",
-                        model.selectedIsLockable
+                        model.selectedIsLockable ? "Remove Lock" : "Lock Note",
+                        help: model.selectedIsLockable
                             ? "Decrypt this note back to plain markdown"
                             : "Encrypt this note with a passphrase (unrecoverable if forgotten)"
                     ) {
@@ -1232,23 +1248,30 @@ struct NotesView: View {
                     let isProject = indexService.isProject(id)
                     actionIcon(
                         "calendar.day.timeline.left",
-                        isProject
+                        isProject ? "Remove Project Flag" : "Make Project",
+                        help: isProject
                             ? "This note is a project — click to remove the project flag"
                             : "Turn this note into a project (adds project: true frontmatter)"
                     ) {
                         toggleProjectFlag()
                     }
                 }
-                actionIcon("point.3.connected.trianglepath.dotted", "Link graph of your vault") {
+                actionIcon(
+                    "point.3.connected.trianglepath.dotted", "Link Graph", help: "Link graph of your vault"
+                ) {
                     showingGraph = true
                 }
                 actionIcon(
                     focusMode ? "circle.circle.fill" : "circle.circle",
-                    focusMode ? "Focus mode on — dims other paragraphs" : "Focus mode"
+                    "Focus Mode",
+                    help: focusMode ? "Focus mode on — dims other paragraphs" : "Focus mode",
+                    isOn: focusMode
                 ) {
                     focusMode.toggle()
                 }
-                actionIcon("sidebar.right", "Outline, backlinks & mentions (⌥⌘0)") {
+                actionIcon(
+                    "sidebar.right", "Inspector", help: "Outline, backlinks & mentions (⌥⌘0)", isOn: showInspector
+                ) {
                     showInspector.toggle()
                 }
             }
@@ -1289,7 +1312,7 @@ struct NotesView: View {
         } label: {
             if selectionContext.headingLevel > 0 {
                 Text("H\(selectionContext.headingLevel)")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.caption.weight(.semibold))
                     .frame(width: 26, height: 22)
             } else {
                 Image(systemName: "textformat.size")
@@ -1297,6 +1320,8 @@ struct NotesView: View {
             }
         }
         .menuIndicator(.hidden)
+        .accessibilityLabel("Text Style")
+        .accessibilityValue(selectionContext.headingLevel > 0 ? "Heading \(selectionContext.headingLevel)" : "Body")
         .help("Text style")
         Divider().frame(height: 16)
         formatButton(
@@ -1304,7 +1329,7 @@ struct NotesView: View {
             isActive: selectionContext.bold, dimmed: selectionContext.inCodeBlock
         )
         formatButton(
-            "italic", "Italic (⌘⇧I)", .italic,
+            "italic", "Italic (⌘I)", .italic,
             isActive: selectionContext.italic, dimmed: selectionContext.inCodeBlock
         )
         formatButton(
@@ -1366,6 +1391,7 @@ struct NotesView: View {
                 .frame(width: 26, height: 22)
         }
         .menuIndicator(.hidden)
+        .accessibilityLabel("Insert")
         .help("Insert a table, image, or divider")
         .fileImporter(
             isPresented: $showingImagePicker, allowedContentTypes: [.image]
@@ -1394,6 +1420,8 @@ struct NotesView: View {
             Image(systemName: icon)
                 .frame(width: 26, height: 22)
         }
+        .accessibilityLabel(command.title)
+        .accessibilityAddTraits(isActive ? .isSelected : [])
         .help(help)
         .background(
             isActive ? AnyShapeStyle(.selection) : AnyShapeStyle(.clear),
@@ -1429,6 +1457,7 @@ struct NotesView: View {
             Image(systemName: "link")
                 .frame(width: 26, height: 22)
         }
+        .accessibilityLabel("Link")
         .help("Link (⇧⌘K)")
         // A sheet, not .popover: the format bar lives in a safeAreaInset,
         // and popovers anchored inside inset bars are in the same beta
@@ -1475,7 +1504,7 @@ struct NotesView: View {
             }
         }
         .padding(16)
-        .frame(width: 260)
+        .sheetFrame(width: 260)
     }
 
     /// The display text between `[` and `](` in a link's full markdown
@@ -1528,32 +1557,36 @@ struct NotesView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 4) {
                 ForEach(model.openTabs, id: \.self) { id in
-                    HStack(spacing: 4) {
-                        Text(URL(fileURLWithPath: id).deletingPathExtension().lastPathComponent)
-                            .font(.callout)
-                            .lineLimit(1)
+                    let title = URL(fileURLWithPath: id).deletingPathExtension().lastPathComponent
+                    HStack(spacing: 0) {
                         Button {
-                            model.closeTab(id)
+                            if id != model.selectedID {
+                                model.select(id)
+                            }
                         } label: {
-                            Image(systemName: "xmark")
-                                .font(.system(size: 9, weight: .bold))
+                            Text(title)
+                                .font(.callout)
+                                .lineLimit(1)
+                                .padding(.leading, 10)
+                                .padding(.trailing, 4)
+                                .padding(.vertical, 5)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .accessibilityAddTraits(id == model.selectedID ? .isSelected : [])
+                        IconButton("Close Tab", systemImage: "xmark", help: "Close tab", size: .small,
+                                   density: .dense) {
+                            model.closeTab(id)
+                        }
+                        .accessibilityLabel("Close \(title)")
                         .opacity(0.6)
-                        .help("Close tab")
+                        .padding(.trailing, 6)
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
                     .background(
                         id == model.selectedID ? AnyShapeStyle(.selection) : AnyShapeStyle(.clear),
                         in: Capsule()
                     )
                     .contentShape(Capsule())
-                    .onTapGesture {
-                        if id != model.selectedID {
-                            model.select(id)
-                        }
-                    }
                 }
             }
             .padding(.horizontal, 10)
@@ -1640,7 +1673,7 @@ struct NotesView: View {
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
-                    .glassEffect(.regular, in: .capsule)
+                    .dsFloatingGlass()
                     .padding(12)
             }
             // The detail pane's .toolbar/.navigationTitle render as a
@@ -1812,6 +1845,14 @@ struct NotesView: View {
         }
     #endif
 
+    /// A stored per-mode size at the current system text size (spec ux-foundation/05).
+    /// Reading the environment here is what makes the editor follow a live change.
+    private func effectiveFontSize(_ stored: Double) -> CGFloat {
+        EditorTextScaling.effectiveSize(
+            stored: CGFloat(stored), bodySize: EditorTextScaling.bodySize(for: dynamicTypeSize)
+        )
+    }
+
     /// MarkdownEditor renders Source and Live Preview only (Reading swaps
     /// in ReadingView) — each uses its own mode's stored design/size.
     private var editorTheme: MarkdownTheme {
@@ -1819,7 +1860,7 @@ struct NotesView: View {
             ? (sourceFontDesign, sourceFontSize)
             : (editorFontDesign, editorFontSize)
         return .default.customized(
-            baseFontSize: CGFloat(size),
+            baseFontSize: effectiveFontSize(size),
             fontDesign: design,
             findHighlight: findHighlightColor,
             headingScale: CGFloat(headingScalePercent / 100)
@@ -1831,7 +1872,7 @@ struct NotesView: View {
     /// to the editor's and to the task list's.
     private var readingStyle: ReadingStyle {
         ReadingStyle(
-            baseFontSize: CGFloat(readingFontSize),
+            baseFontSize: effectiveFontSize(readingFontSize),
             fontDesign: Self.fontDesign(readingFontDesign),
             headingScale: CGFloat(headingScalePercent / 100),
             tagColor: { TaskChipStyle.labelColor($0) },
@@ -1846,8 +1887,7 @@ struct NotesView: View {
     /// now — Source and Live have independent sizes, so this reads/writes
     /// the active mode's stored key, not a single shared one.
     private func zoomActiveMode(by delta: CGFloat) {
-        let clamped = EditorFontPreferences.clamp(activeModeFontSize + delta)
-        setActiveModeFontSize(clamped)
+        setActiveModeFontSize(EditorFontPreferences.stepped(activeModeFontSize, by: delta))
     }
 
     private func resetActiveModeZoom() {
@@ -2334,12 +2374,13 @@ struct NotesView: View {
         }
         .contentShape(Rectangle())
         .listRowBackground(
-            selectedTag == tag ? Color.accentColor.opacity(0.18) : Color.clear
+            selectedTag == tag ? DS.Colors.selectedFill : Color.clear
         )
         .selectionDisabled(true)
         .onTapGesture {
             selectedTag = selectedTag == tag ? nil : tag
         }
+        .accessibilityAddTraits(selectedTag == tag ? [.isButton, .isSelected] : .isButton)
     }
 
     /// One node per distinct tag path component; counts include nested tags.
@@ -2406,6 +2447,7 @@ struct NotesView: View {
         }
         .contentShape(Rectangle())
         .onTapGesture { selectedTag = node.path }
+        .accessibilityAddTraits(selectedTag == node.path ? [.isButton, .isSelected] : .isButton)
     }
 
     private var favoriteFolders: [String] {
@@ -2475,6 +2517,7 @@ struct NotesView: View {
                 content
                     .selectionDisabled(true)
                     .onTapGesture { select("") }
+                    .accessibilityAddTraits(.isButton)
             }
         }
     }
@@ -2560,6 +2603,8 @@ struct NotesView: View {
                             expandedFolders.insert(key)
                         }
                     }
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityValue(expandedFolders.contains(key) ? "Expanded" : "Collapsed")
                     .contextMenu {
                         Button(
                             favoriteFolders.contains(folder)
@@ -2705,7 +2750,7 @@ struct NotesView: View {
         })
         .listRowBackground(
             !selectable && sectionHighlight == section + "|" + note.id
-                ? Color.accentColor.opacity(0.22)
+                ? DS.Colors.selectedFill
                 : Color.clear
         )
     }
@@ -2848,14 +2893,17 @@ struct NotesView: View {
         } else if note.isUploading {
             Image(systemName: "icloud.and.arrow.up")
                 .foregroundStyle(.secondary)
+                .accessibilityLabel("Uploading to iCloud")
                 .help("Uploading to iCloud…")
         } else if note.downloadState == .notDownloaded {
             Image(systemName: "icloud.and.arrow.down")
                 .foregroundStyle(.secondary)
+                .accessibilityLabel("Not downloaded")
                 .help("Not downloaded yet")
         } else if note.downloadState == .downloaded {
             Image(systemName: "arrow.clockwise.icloud")
                 .foregroundStyle(.secondary)
+                .accessibilityLabel("Downloading newer version")
                 .help("Newer version syncing down…")
         }
     }

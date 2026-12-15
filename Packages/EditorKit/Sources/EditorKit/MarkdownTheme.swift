@@ -1,3 +1,4 @@
+import DesignKit
 import Foundation
 import MarkdownKit
 
@@ -32,7 +33,8 @@ public struct MarkdownTheme: @unchecked Sendable {
     public var secondaryColor: PlatformColor
 
     /// The platform's own Body size: 17 pt on iPhone at the default Dynamic Type setting,
-    /// 13 pt on macOS. Every editor mode defaults to it, so text matches the system's.
+    /// 13 pt on macOS. This is the launch-time value; it is no longer used for scaling
+    /// (see `EditorTextScaling`).
     public static let systemBodySize: CGFloat = PlatformFont.preferredFont(forTextStyle: .body).pointSize
 
     public static let `default` = MarkdownTheme(
@@ -124,7 +126,8 @@ public struct MarkdownTheme: @unchecked Sendable {
 
     /// Multipliers for heading levels 1–6. macOS takes the system text styles (H1 = Title 2,
     /// H2 = Title 3, H3-H6 = body size, bold). On iPhone those read too big, so H1 is 18 pt
-    /// (kept as a ratio so it follows the Dynamic Type body size) and H2-H6 are bold body.
+    /// (a fixed 18:17 ratio to the reference body size, so it scales with the effective size)
+    /// and H2-H6 are bold body.
     /// `ReadingStyle.headingScales` derives the same ladder; keep the two in step.
     static let headingScales: [CGFloat] = {
         #if canImport(AppKit)
@@ -133,7 +136,7 @@ public struct MarkdownTheme: @unchecked Sendable {
             }
             return [ratio(.title2), ratio(.title3), 1.0, 1.0, 1.0, 1.0]
         #else
-            return [18 / systemBodySize, 1.0, 1.0, 1.0, 1.0, 1.0]
+            return [18 / EditorTextScaling.referenceBodySize, 1.0, 1.0, 1.0, 1.0, 1.0]
         #endif
     }()
 
@@ -281,7 +284,7 @@ public struct MarkdownTheme: @unchecked Sendable {
             ]
         case .mention:
             [
-                .foregroundColor: PlatformColor.systemIndigo,
+                .foregroundColor: Self.mentionColor,
                 .font: designedFont(size: baseFontSize * 0.88, bold: true),
             ]
         case let .kindToken(kind):
@@ -294,34 +297,30 @@ public struct MarkdownTheme: @unchecked Sendable {
         }
     }
 
-    /// Per-tag colors matching the To-Do tab's label chips EXACTLY: same
-    /// palette order, same unicode-scalar fold, and the same "labelColors"
-    /// override store — pick a chip color anywhere, it applies everywhere.
     /// The chip fragment sizes pills from these metrics so the pill hugs
     /// the glyphs evenly instead of filling the line box.
     public var tagChipFont: PlatformFont {
         designedFont(size: baseFontSize * 0.88, bold: true)
     }
 
-    static func kindColor(_ kind: String) -> PlatformColor {
-        switch kind {
-        case "waiting": .systemOrange
-        case "next": .systemGreen
-        case "someday": .systemGray
-        case "followup": .systemBlue
-        default: .systemTeal
-        }
+    /// `@mention` text and pill: DesignKit's indigo, as Reading mode and
+    /// the task chips use it.
+    static var mentionColor: PlatformColor {
+        DS.Hue.indigo.platformChipText
     }
 
-    static let tagPalette: [PlatformColor] = [
-        .systemBlue, .systemGreen, .systemOrange, .systemPurple,
-        .systemPink, .systemTeal, .systemIndigo, .systemBrown,
-    ]
+    static func kindColor(_ kind: String) -> PlatformColor {
+        DS.Palette.kind(kind).platformChipText
+    }
 
     /// Overrides cached briefly: attributes(for:) runs per tag per restyle.
     private nonisolated(unsafe) static var overrideCache:
         (map: [String: Int], stamp: Date)?
 
+    /// Per-tag colors matching the To-Do tab's label chips EXACTLY: same
+    /// DesignKit palette and fold (`DS.Palette.labelHue`) and the same
+    /// "labelColors" override store — pick a chip color anywhere, it
+    /// applies everywhere.
     static func tagColor(_ name: String) -> PlatformColor {
         let now = Date()
         let overrides: [String: Int]
@@ -332,11 +331,7 @@ public struct MarkdownTheme: @unchecked Sendable {
             overrides = (try? JSONDecoder().decode([String: Int].self, from: Data(raw.utf8))) ?? [:]
             overrideCache = (overrides, now)
         }
-        if let index = overrides[name], tagPalette.indices.contains(index) {
-            return tagPalette[index]
-        }
-        let folded = name.unicodeScalars.reduce(5381) { ($0 << 5) &+ $0 &+ Int($1.value) }
-        return tagPalette[abs(folded) % tagPalette.count]
+        return DS.Palette.labelHue(for: name, override: overrides[name]).platformChipText
     }
 
     /// Marker-pen tint for `==highlight==` runs; translucent so it adapts to

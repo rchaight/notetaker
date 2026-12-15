@@ -1,4 +1,5 @@
 import CalendarKit
+import DesignKit
 import EventKit
 import SwiftUI
 
@@ -10,6 +11,8 @@ struct CalendarView: View {
 
     @AppStorage("calendarTabRange") private var rangeMode = "week"
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .callout) private var timeColumnWidth: CGFloat = 96
     @State private var anchor = Calendar.current.startOfDay(for: Date())
     @State private var days: [AgendaDay] = []
     @State private var access = CalendarService.accessState()
@@ -65,12 +68,16 @@ struct CalendarView: View {
 
     private var header: some View {
         HStack(spacing: 10) {
-            Button { step(-1) } label: { Image(systemName: "chevron.left") }
-                .help(isWeek ? "Previous week" : "Previous day")
+            Button { step(-1) } label: {
+                IconLabel(isWeek ? "Previous Week" : "Previous Day", systemImage: "chevron.left")
+            }
+            .help(isWeek ? "Previous week" : "Previous day")
             Button("Today") { anchor = calendar.startOfDay(for: Date()) }
                 .help("Jump to today")
-            Button { step(1) } label: { Image(systemName: "chevron.right") }
-                .help(isWeek ? "Next week" : "Next day")
+            Button { step(1) } label: {
+                IconLabel(isWeek ? "Next Week" : "Next Day", systemImage: "chevron.right")
+            }
+            .help(isWeek ? "Next week" : "Next day")
             Picker("Range", selection: $rangeMode) {
                 Text("Day").tag("day")
                 Text("Week").tag("week")
@@ -89,7 +96,7 @@ struct CalendarView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
-        .background(Color.headerBackground)
+        .background(DS.Colors.surfaceHeader)
     }
 
     private var titleText: String {
@@ -182,17 +189,23 @@ struct CalendarView: View {
     private func row(_ e: CalendarEvent, day: Date, now: Date) -> some View {
         let current = !e.allDay && e.start <= now && now < e.end
         let key = "\(e.id)|\(day.timeIntervalSince1970)"
+        let stacked = dynamicTypeSize.isAccessibilitySize
+        let time = Text(timeText(e))
+            .font(.callout)
+            .monospacedDigit()
+            .foregroundStyle(.secondary)
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 10) {
                 RoundedRectangle(cornerRadius: 1.5)
                     .fill(Color(hex: e.calendarColorHex) ?? .accentColor)
                     .frame(width: 3, height: 28)
-                Text(timeText(e))
-                    .font(.callout)
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-                    .frame(width: 96, alignment: .trailing)
+                if !stacked {
+                    time.frame(width: timeColumnWidth, alignment: .trailing)
+                }
                 VStack(alignment: .leading, spacing: 1) {
+                    if stacked {
+                        time
+                    }
                     Text(e.title)
                         .font(.body)
                         .strikethrough(e.status == .canceled)
@@ -215,7 +228,7 @@ struct CalendarView: View {
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
-                .padding(.leading, 119)
+                .padding(.leading, stacked ? 13 : timeColumnWidth + 23)
             }
         }
         .fontWeight(current ? .semibold : .regular)
@@ -225,7 +238,10 @@ struct CalendarView: View {
                 expanded.remove(key)
             }
         }
-        .listRowBackground(current ? Color.accentColor.opacity(0.08) : Color.clear)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityValue(expanded.contains(key) ? "Expanded" : "Collapsed")
+        .listRowBackground(current ? DS.Colors.currentFill : Color.clear)
     }
 
     private func accountSuffix(_ e: CalendarEvent) -> String {

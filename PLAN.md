@@ -359,6 +359,14 @@ De-risking order is deliberate: **storage/sync first** (hardest to retrofit), th
 - [ ] Spec 09 — stage checks, drills, audit summary, docs: `scripts/remote-vault/` (`Remote vault 09:`).
 - [ ] Rollout: stage 1 (tailnet), stage 2 (Funnel), stage 3 (drills + one week of audit review) — recorded in PROGRESS by the user.
 
+### M9.10 — UI review + market-gap program (user-selected 2026-12-14)
+**Goal:** fix the foundation the UI audit found (tokens, one task row, accessibility, Dynamic Type, undo), then build the iPhone shell/Today/Search on it, then close the market gaps in capture, alerts and planning. Roadmap + decisions: `specs/ui-program/00-roadmap.md`. Builds run from ClaudeBox on `ui/<id>-<slug>` branches → draft PRs into the `ui/program` integration branch (CI green required); Robert runs `scripts/verify.sh 3 --install` + device checklists and merges `ui/program` → `main` at each track boundary.
+
+- [ ] Track A — UI foundation (`specs/ux-foundation/`): A1 DesignKit · A2 DueDateText + shared TaskRow · A3 accessibility · A4 task-delete undo · A5 Dynamic Type · A6 Mac To-Do keyboard.
+- [ ] Track B — UX Phase 3 revised (`specs/ux-phase3/`, amendments in 06): search · editor header + accessory bar · Today · shell (4 tabs + Search, launch tab default Today) · widget deep links + check-off.
+- [ ] Track C — capture & alerts (`specs/capture-alerts/`, written after B): time-of-day token · due notifications derived from the index · interactive/Lock Screen widgets + Control Center · Share Extension.
+- [ ] Track D — planning rituals (`specs/planning/`, written after C2): time-blocking · Plan-my-day · weekly review.
+
 ### M10 — DEFERRED (user decision 2026-08-17) — Release / distribution
 **Remote vault note:** the Developer ID build must still embed `notetaker-mcp` only — `notetaker-remote` is never shipped in the .app.
 **Goal:** macOS signed+notarized+stapled `.dmg`; iOS on TestFlight.

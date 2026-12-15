@@ -25,35 +25,44 @@ jobs:
           set -euo pipefail
           for PKG in Packages/*/; do
             echo "=== $PKG ==="
-            (cd "$PKG" && swift test)
+            (cd "$PKG" && swift test) 2>&1 | tee /tmp/pkg.log \
+              || { scripts/ci-annotate.sh /tmp/pkg.log "swift test $PKG"; exit 1; }
           done
 
       - name: Build app (macOS)
         run: |
+          set -o pipefail
           xcodebuild -project Notetaker.xcodeproj -scheme Notetaker \
-            -destination 'platform=macOS' build CODE_SIGNING_ALLOWED=NO
+            -destination 'platform=macOS' build CODE_SIGNING_ALLOWED=NO 2>&1 | tee /tmp/mac.log \
+            || { scripts/ci-annotate.sh /tmp/mac.log "build macOS"; exit 1; }
 
       - name: Build app (iOS Simulator)
         run: |
+          set -o pipefail
           xcodebuild -project Notetaker.xcodeproj -scheme Notetaker \
-            -destination 'generic/platform=iOS Simulator' build CODE_SIGNING_ALLOWED=NO
+            -destination 'generic/platform=iOS Simulator' build CODE_SIGNING_ALLOWED=NO 2>&1 | tee /tmp/ios.log \
+            || { scripts/ci-annotate.sh /tmp/ios.log "build iOS Simulator"; exit 1; }
 
   format:
-    runs-on: macos-26
+    # Linux, not macOS: lint needs no Xcode, and macOS runner shortages kept
+    # cancelling this job ("not acquired by Runner"). The static Linux build
+    # is the same SwiftFormat release developers lint with on ClaudeBox.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - name: Install SwiftFormat
-        # Pinned to the version developers run locally — brew-latest on the
-        # runner drifted ahead and flagged rules local lint never saw.
+        # Pinned to the version developers run locally, so CI and local lint
+        # flag the same rules.
         run: |
-          curl -fsSL -o /tmp/swiftformat.zip https://github.com/nicklockwood/SwiftFormat/releases/download/0.62.1/swiftformat.zip
+          curl -fsSL -o /tmp/swiftformat.zip https://github.com/nicklockwood/SwiftFormat/releases/download/0.62.1/swiftformat_linux.zip
           unzip -o /tmp/swiftformat.zip -d /tmp/sf
-          sudo install -m 755 "$(find /tmp/sf -name swiftformat -type f | head -1)" /usr/local/bin/swiftformat
-          # Call the pinned binary by absolute path: the runner image's own
-          # Homebrew swiftformat (newer) comes first on PATH and shadows it.
+          sudo install -m 755 /tmp/sf/swiftformat_linux /usr/local/bin/swiftformat
           /usr/local/bin/swiftformat --version
       - name: Lint formatting
-        run: /usr/local/bin/swiftformat --lint .
+        run: |
+          set -o pipefail
+          /usr/local/bin/swiftformat --lint . 2>&1 | tee /tmp/fmt.log \
+            || { scripts/ci-annotate.sh /tmp/fmt.log "swiftformat"; exit 1; }
 
   linux-packages:
     runs-on: ubuntu-24.04
@@ -70,9 +79,12 @@ jobs:
           SUMMARY=""
           for PKG in TaskEngine MarkdownKit CalendarKit ProjectKit IndexKit AIKit MCPKit RemoteServer; do
             echo "=== $PKG ==="
-            if (cd "Packages/$PKG" && swift test); then
+            if (cd "Packages/$PKG" && swift test) > "/tmp/$PKG.log" 2>&1; then
+              cat "/tmp/$PKG.log"
               SUMMARY="$SUMMARY\nPASS $PKG"
             else
+              cat "/tmp/$PKG.log"
+              scripts/ci-annotate.sh "/tmp/$PKG.log" "linux swift test $PKG"
               SUMMARY="$SUMMARY\nFAIL $PKG"
               FAILED="$FAILED $PKG"
             fi
