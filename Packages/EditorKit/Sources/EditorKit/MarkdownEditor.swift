@@ -169,10 +169,6 @@ struct EditorParseCache {
             scrollView.documentView = textView
             textView.importAttachments = importAttachments
             textView.delegate = context.coordinator
-            textView.onOutdent = { [weak coordinator = context.coordinator, weak textView] in
-                guard let coordinator, let textView else { return }
-                coordinator.performIndent(outdent: true, on: textView)
-            }
             textView.allowsUndo = true
             textView.isRichText = false
             textView.usesFindBar = true
@@ -1314,6 +1310,10 @@ struct EditorParseCache {
             let textView = MarkdownUITextView(usingTextLayoutManager: true)
             textView.importAttachments = importAttachments
             textView.delegate = context.coordinator
+            textView.onOutdent = { [weak coordinator = context.coordinator, weak textView] in
+                guard let coordinator, let textView else { return }
+                coordinator.performIndent(outdent: true, on: textView)
+            }
             textView.smartQuotesType = .no
             textView.smartDashesType = .no
             textView.writingToolsBehavior = .complete
