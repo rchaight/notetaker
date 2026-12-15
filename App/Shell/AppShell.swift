@@ -27,7 +27,9 @@ struct AppShell: View {
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("appLockEnabled") private var appLockEnabled = false
     @AppStorage("appLockGrace") private var appLockGrace = 60.0
-    @State private var locked = false
+    /// Locked from the first frame when App Lock is on, so no note text is
+    /// drawn before the cover appears.
+    @State private var locked = UserDefaults.standard.bool(forKey: "appLockEnabled")
     @State private var lastUnlocked: Date?
     @State private var backgroundedAt: Date?
     #if os(macOS)
@@ -77,117 +79,123 @@ struct AppShell: View {
     }
 
     var body: some View {
-        shellContent
-            .overlay {
-                if locked {
-                    lockScreen
+        // The lock screen replaces the shell rather than covering it, so nothing
+        // of the vault stays in the accessibility tree, the responder chain or
+        // under a presented sheet while locked. The ZStack keeps the modifier
+        // chain's identity stable across the swap.
+        ZStack {
+            if locked {
+                lockScreen
+            } else {
+                shellContent
+            }
+        }
+        .onChange(of: scenePhase) {
+            switch scenePhase {
+            case .background, .inactive:
+                if backgroundedAt == nil {
+                    backgroundedAt = Date()
                 }
-            }
-            .onChange(of: scenePhase) {
-                switch scenePhase {
-                case .background, .inactive:
-                    if backgroundedAt == nil {
-                        backgroundedAt = Date()
-                    }
-                case .active:
-                    if AppLockPolicy.shouldLock(
-                        enabled: appLockEnabled,
-                        lastUnlocked: lastUnlocked,
-                        backgroundedAt: backgroundedAt,
-                        gracePeriod: appLockGrace
-                    ) {
-                        locked = true
-                    }
-                    backgroundedAt = nil
-                @unknown default:
-                    break
+            case .active:
+                if AppLockPolicy.shouldLock(
+                    enabled: appLockEnabled,
+                    lastUnlocked: lastUnlocked,
+                    backgroundedAt: backgroundedAt,
+                    gracePeriod: appLockGrace
+                ) {
+                    lock()
                 }
+                backgroundedAt = nil
+            @unknown default:
+                break
             }
-            .onChange(of: commands.requestID) {
-                guard let command = commands.pending, command.scope == .shell else { return }
-                perform(command)
+        }
+        .onChange(of: commands.requestID) {
+            guard let command = commands.pending, command.scope == .shell else { return }
+            guard !locked || command == .closeWindow else { return }
+            perform(command)
+        }
+        .onChange(of: selectedTab) {
+            #if os(macOS)
+                UserDefaults.standard.set(selectedTab, forKey: Self.selectedTabKey)
+            #endif
+        }
+        .task(id: appLockEnabled) {
+            // Launch lock: enabled + never unlocked this run.
+            if appLockEnabled, lastUnlocked == nil {
+                lock()
             }
-            .onChange(of: selectedTab) {
-                #if os(macOS)
-                    UserDefaults.standard.set(selectedTab, forKey: Self.selectedTabKey)
-                #endif
+        }
+        .sheet(isPresented: $showingPalette) {
+            CommandPalette(
+                notes: notesModel.notes.map {
+                    let components = $0.relativePath.split(separator: "/")
+                    return PaletteRanking.Note(
+                        id: $0.id,
+                        title: URL(fileURLWithPath: $0.relativePath)
+                            .deletingPathExtension().lastPathComponent,
+                        folder: components.count > 1 ? components.dropLast().joined(separator: "/") : nil
+                    )
+                },
+                recents: notesModel.recents,
+                commands: ShellCommand.allCases
+                    .filter { $0 != .commandPalette && $0.isAvailable(commands) }
+                    .map { ($0, paletteTitle($0)) },
+                searchBodies: { indexService.searchNoteIds($0) },
+                onOpenNote: { id in
+                    notesModel.openNote(id, jumpToLine: nil)
+                    selectedTab = "notes"
+                },
+                onCommand: { commands.perform($0) },
+                onQuickAdd: { text in Task { await indexService.quickAdd(text) } },
+                isPresented: $showingPalette
+            )
+        }
+        .task {
+            // Not left to the Notes tab: the shell can open on another
+            // tab, and the palette, Tags and To-Do jumps all need the
+            // vault listing. `start()` runs once, whoever calls first.
+            await notesModel.start()
+        }
+        .task {
+            indexService.onNoteMutated = { [weak notesModel = notesModel] noteId in
+                notesModel?.reloadIfDisplayed(noteId: noteId)
             }
-            .task(id: appLockEnabled) {
-                // Launch lock: enabled + never unlocked this run.
-                if appLockEnabled, lastUnlocked == nil {
-                    locked = true
-                }
+            indexService.beforeNoteMutation = { [weak notesModel = notesModel] noteId in
+                guard let notesModel, notesModel.selectedID == noteId else { return }
+                await notesModel.flushSave(allowRename: false)
             }
-            .sheet(isPresented: $showingPalette) {
-                CommandPalette(
-                    notes: notesModel.notes.map {
-                        let components = $0.relativePath.split(separator: "/")
-                        return PaletteRanking.Note(
-                            id: $0.id,
-                            title: URL(fileURLWithPath: $0.relativePath)
-                                .deletingPathExtension().lastPathComponent,
-                            folder: components.count > 1 ? components.dropLast().joined(separator: "/") : nil
-                        )
-                    },
-                    recents: notesModel.recents,
-                    commands: ShellCommand.allCases
-                        .filter { $0 != .commandPalette && $0.isAvailable(commands) }
-                        .map { ($0, paletteTitle($0)) },
-                    searchBodies: { indexService.searchNoteIds($0) },
-                    onOpenNote: { id in
-                        notesModel.openNote(id, jumpToLine: nil)
-                        selectedTab = "notes"
-                    },
-                    onCommand: { commands.perform($0) },
-                    onQuickAdd: { text in Task { await indexService.quickAdd(text) } },
-                    isPresented: $showingPalette
-                )
+            notesModel.dailySectionsProvider = { [weak indexService = indexService] in
+                indexService?.dailySections() ?? (week: "", continuous: "", horizon: "")
             }
-            .task {
-                // Not left to the Notes tab: the shell can open on another
-                // tab, and the palette, Tags and To-Do jumps all need the
-                // vault listing. `start()` runs once, whoever calls first.
-                await notesModel.start()
-            }
-            .task {
-                indexService.onNoteMutated = { [weak notesModel = notesModel] noteId in
-                    notesModel?.reloadIfDisplayed(noteId: noteId)
-                }
-                indexService.beforeNoteMutation = { [weak notesModel = notesModel] noteId in
-                    guard let notesModel, notesModel.selectedID == noteId else { return }
-                    await notesModel.flushSave(allowRename: false)
-                }
-                notesModel.dailySectionsProvider = { [weak indexService = indexService] in
-                    indexService?.dailySections() ?? (week: "", continuous: "", horizon: "")
-                }
-                await indexService.start()
-            }
+            await indexService.start()
+        }
         #if os(macOS)
-            .task { calendarSnapshotPublisher.start() }
-            .task { remoteReplicaService.start(indexService: indexService) }
-            .task { meetingNotesLinker.start(indexService: indexService, notesModel: notesModel) }
-            .onChange(of: calendarShareWithMCP) { calendarSnapshotPublisher.settingsChanged() }
-            .task {
-                // Scene storage restores window frames independently of the
-                // saved-state purge — clamp anything the buggy sizing builds
-                // persisted beyond the visible screen.
-                try? await Task.sleep(for: .milliseconds(400))
-                for window in NSApplication.shared.windows where window.isVisible {
-                    guard let screen = window.screen ?? NSScreen.main else { continue }
-                    let visible = screen.visibleFrame
-                    if window.frame.width > visible.width || window.frame.height > visible.height {
-                        let size = NSSize(
-                            width: min(1150, visible.width - 60),
-                            height: min(760, visible.height - 60)
-                        )
-                        let origin = NSPoint(
-                            x: visible.midX - size.width / 2,
-                            y: visible.midY - size.height / 2
-                        )
-                        window.setFrame(NSRect(origin: origin, size: size), display: true)
-                    }
+        .task { calendarSnapshotPublisher.start() }
+        .task { remoteReplicaService.start(indexService: indexService) }
+        .task { meetingNotesLinker.start(indexService: indexService, notesModel: notesModel) }
+        .onChange(of: calendarShareWithMCP) { calendarSnapshotPublisher.settingsChanged() }
+        .task {
+            // Scene storage restores window frames independently of the
+            // saved-state purge — clamp anything the buggy sizing builds
+            // persisted beyond the visible screen.
+            try? await Task.sleep(for: .milliseconds(400))
+            for window in NSApplication.shared.windows where window.isVisible {
+                guard let screen = window.screen ?? NSScreen.main else { continue }
+                let visible = screen.visibleFrame
+                if window.frame.width > visible.width || window.frame.height > visible.height {
+                    let size = NSSize(
+                        width: min(1150, visible.width - 60),
+                        height: min(760, visible.height - 60)
+                    )
+                    let origin = NSPoint(
+                        x: visible.midX - size.width / 2,
+                        y: visible.midY - size.height / 2
+                    )
+                    window.setFrame(NSRect(origin: origin, size: size), display: true)
                 }
             }
+        }
         #endif
     }
 
@@ -437,6 +445,8 @@ struct AppShell: View {
                             .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel(tab.title)
+                    .accessibilityAddTraits(selectedTab == tab.id ? .isSelected : [])
                     .help("Switch to \(tab.title)")
                 }
                 Spacer()
@@ -449,23 +459,23 @@ struct AppShell: View {
         /// Obsidian-style quick-action strip.
         private var ribbon: some View {
             VStack(spacing: 16) {
-                ribbonButton("square.and.pencil", "New note") {
+                ribbonButton("square.and.pencil", "New Note", help: "New note") {
                     notesModel.createNote()
                     selectedTab = "notes"
                 }
-                ribbonButton("calendar", "Today's daily note") {
+                ribbonButton("calendar", "Today's Daily Note", help: "Today's daily note") {
                     notesModel.openDailyNote()
                     selectedTab = "notes"
                 }
-                ribbonButton("plus.circle", "New task (Quick Add)") {
+                ribbonButton("plus.circle", "New Task", help: "New task (Quick Add)") {
                     selectedTab = "todo"
                     quickAddSignal += 1
                 }
-                ribbonButton("calendar.day.timeline.left", "New project") {
+                ribbonButton("calendar.day.timeline.left", "New Project", help: "New project") {
                     selectedTab = "projects"
                     newProjectSignal += 1
                 }
-                ribbonButton("command", "Command palette (⌘K)") {
+                ribbonButton("command", "Command Palette", help: "Command palette (⌘K)") {
                     showingPalette = true
                 }
                 Spacer()
@@ -476,17 +486,9 @@ struct AppShell: View {
         }
 
         private func ribbonButton(
-            _ icon: String, _ help: String, action: @escaping () -> Void
+            _ icon: String, _ title: String, help: String, action: @escaping () -> Void
         ) -> some View {
-            Button(action: action) {
-                Image(systemName: icon)
-                    .font(.system(size: 15))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 28, height: 28)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help(help)
+            IconButton(title, systemImage: icon, help: help, size: .large, action: action)
         }
     #endif
 }
@@ -494,13 +496,16 @@ struct AppShell: View {
 extension AppShell {
     private var lockScreen: some View {
         ZStack {
-            Rectangle().fill(.regularMaterial).ignoresSafeArea()
+            DS.Colors.surfaceHeader.ignoresSafeArea()
             VStack(spacing: 14) {
                 Image(systemName: "lock.fill")
-                    .font(.system(size: 42))
+                    .font(.largeTitle)
+                    .imageScale(.large)
                     .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
                 Text("Notetaker is locked")
                     .font(.title3.weight(.medium))
+                    .accessibilityAddTraits(.isHeader)
                 Button("Unlock") {
                     Task { await unlock() }
                 }
@@ -508,7 +513,18 @@ extension AppShell {
                 .keyboardShortcut(.defaultAction)
             }
         }
+        .accessibilityAddTraits(.isModal)
         .task { await unlock() }
+    }
+
+    /// Locks the shell: the palette closes, and on the Mac the Task and
+    /// Settings windows (which the lock screen does not cover) close too.
+    private func lock() {
+        showingPalette = false
+        #if os(macOS)
+            AuxiliaryWindowCloser.closeAll()
+        #endif
+        locked = true
     }
 
     private func unlock() async {
