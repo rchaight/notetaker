@@ -73,6 +73,10 @@ struct NotesView: View {
     @State private var showingVaultImporter = false
     @AppStorage(VaultRegistry.activeKey) private var activeVault = VaultRegistry.iCloudId
     @State private var allTags: [(tag: String, count: Int)] = []
+    // Editor completion pools, refreshed off the keystroke path (spec E02).
+    @State private var tagCandidates: [String] = []
+    @State private var mentionCandidates: [String] = []
+    @State private var linkCandidates: [String] = []
     @State private var pinnedIds: [String] = []
     @State private var bookmarkedIds: [String] = []
     @State private var favoriteIds: [String] = []
@@ -762,8 +766,13 @@ struct NotesView: View {
                 listSelection = model.selectedID
             }
         }
+        .onChange(of: model.notes, initial: true) {
+            linkCandidates = model.notes.map(noteTitle)
+        }
         .task(id: indexService.tasksVersion) {
             allTags = indexService.noteTags()
+            tagCandidates = allTags.map(\.tag)
+            mentionCandidates = indexService.allAssignees()
             pinnedIds = indexService.pinnedNoteIds()
             bookmarkedIds = indexService.bookmarkedNoteIds()
             favoriteIds = indexService.favoriteNoteIds()
@@ -1650,9 +1659,9 @@ struct NotesView: View {
                         livePreview: editorMode == .live,
                         focusMode: focusMode,
                         imageBase: selectedNoteFolder,
-                        tagCandidates: allTags.map(\.tag),
-                        linkCandidates: model.notes.map(noteTitle),
-                        mentionCandidates: indexService.allAssignees(),
+                        tagCandidates: tagCandidates,
+                        linkCandidates: linkCandidates,
+                        mentionCandidates: mentionCandidates,
                         findSignal: findSignal,
                         importAttachments: importPastedAttachments,
                         spellChecking: proofSpelling,
@@ -1668,13 +1677,7 @@ struct NotesView: View {
                 }
             }
             .overlay(alignment: .bottomTrailing) {
-                Text(statsChip)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .dsFloatingGlass()
-                    .padding(12)
+                EditorStatsChip(noteID: model.selectedID, text: model.noteText)
             }
             // The detail pane's .toolbar/.navigationTitle render as a
             // translucent strip OVER the top of the content under the beta
@@ -2782,10 +2785,6 @@ struct NotesView: View {
         model.notes.first { $0.id == model.selectedID }.map(noteTitle) ?? "Note"
     }
 
-    private var wordCount: Int {
-        model.noteText.split(whereSeparator: \.isWhitespace).count
-    }
-
     private var lockSheet: some View {
         VStack(alignment: .leading, spacing: 12) {
             Label("Lock This Note", systemImage: "lock")
@@ -2857,14 +2856,6 @@ struct NotesView: View {
                 lockError = "Wrong passphrase."
             }
         }
-    }
-
-    private var statsChip: String {
-        let words = wordCount
-        guard words > 0 else { return "0 words" }
-        // ~220 wpm silent-reading average; floor at one minute.
-        let minutes = max(1, Int((Double(words) / 220.0).rounded()))
-        return "\(words) words · \(minutes) min read"
     }
 
     private func noteTitle(_ note: VaultItem) -> String {
