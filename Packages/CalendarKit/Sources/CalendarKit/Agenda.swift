@@ -68,6 +68,17 @@ public enum AgendaBuilder {
         return e.start < end && eEnd > start
     }
 
+    /// All-day first by (title, id), then timed by (start, title, id).
+    static func agendaOrder(_ a: CalendarEvent, _ b: CalendarEvent) -> Bool {
+        if a.allDay != b.allDay {
+            return a.allDay
+        }
+        if a.allDay {
+            return (a.title, a.id) < (b.title, b.id)
+        }
+        return (a.start, a.title, a.id) < (b.start, b.title, b.id)
+    }
+
     public static func days(
         events: [CalendarEvent], range: AgendaRange, calendar: Calendar
     ) -> [AgendaDay] {
@@ -78,15 +89,7 @@ public enum AgendaBuilder {
             let next = calendar.date(byAdding: .day, value: 1, to: cursor) ?? end
             let todays = events
                 .filter { overlaps($0, cursor, next, calendar: calendar) }
-                .sorted { a, b in
-                    if a.allDay != b.allDay {
-                        return a.allDay
-                    }
-                    if a.allDay {
-                        return (a.title, a.id) < (b.title, b.id)
-                    }
-                    return (a.start, a.title, a.id) < (b.start, b.title, b.id)
-                }
+                .sorted(by: agendaOrder)
             result.append(AgendaDay(
                 day: DayKey.string(for: cursor, calendar: calendar),
                 date: cursor, events: todays
@@ -100,6 +103,13 @@ public enum AgendaBuilder {
     public static func events(
         _ events: [CalendarEvent], overlapping start: Date, _ end: Date
     ) -> [CalendarEvent] {
-        events.filter { overlaps($0, start, end, calendar: .current) }
+        self.events(events, overlapping: start, end, calendar: .current)
+    }
+
+    /// Same as `events(_:overlapping:_:)` with an explicit calendar for the all-day clamp.
+    public static func events(
+        _ events: [CalendarEvent], overlapping start: Date, _ end: Date, calendar: Calendar
+    ) -> [CalendarEvent] {
+        events.filter { overlaps($0, start, end, calendar: calendar) }
     }
 }
