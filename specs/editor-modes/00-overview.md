@@ -44,7 +44,7 @@ Rows are fixed PROGRESS.md row numbers (264 is the last one taken; Track B reser
 - **`ui/program` specs (04, 08–11):** `ui/e<nn>-<slug>` from `ui/program`, draft PR into `ui/program`, commit prefix `UI E<nn>:`.
 - **After each main-based fix merges, `main` is merged into `ui/program`** (orchestrator, not the builder). See "Merge notes" for the two places that will conflict.
 - CI runs only on pull requests: open the draft PR first. All three jobs green (`build-and-test`, `format`, `linux-packages`). Builder loop and failure-reading as in `specs/ux-phase3/00-overview.md` ("How builders work").
-- These specs live on `ui/e-editor-specs` (from `ui/program`). A builder on a `main`-based branch reads its spec from that branch (`git show origin/ui/e-editor-specs:specs/editor-modes/<file>`) or is handed the text; the spec files themselves are not part of a fix PR.
+- These specs live on `editor/e-specs` (from `main`, docs-only PR #24 into `main`; they reach `ui/program` with the next main merge). A builder on a `main`-based branch reads its spec with `git show origin/editor/e-specs:specs/editor-modes/<file>` until #24 merges; the spec files themselves are not part of a fix PR.
 
 ### Model routing
 
