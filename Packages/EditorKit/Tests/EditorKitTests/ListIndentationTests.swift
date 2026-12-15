@@ -65,6 +65,10 @@ struct ListIndentationTests {
         return Snapshot(depths: depths, listItems: items.count, checkboxes: checkboxes, codeBlocks: codeBlocks)
     }
 
+    private func normalizingNumbers(_ text: String) -> String {
+        text.replacingOccurrences(of: "[0-9]+([.)]) ", with: "N$1 ", options: .regularExpression)
+    }
+
     private static let listFixtures: [String] = [
         "- a\n- b\n- c",
         "1. a\n2. b\n3. c",
@@ -119,7 +123,10 @@ struct ListIndentationTests {
                 // Round trip for space-indented originals.
                 if !text.contains("\t") {
                     let back = ListIndentation.outdent(in: after, selection: caret(line: line, in: after))
-                    #expect(applied(back, to: after) == text, "round trip \(text.debugDescription) line \(line)")
+                    // An ordered item that starts a sub-list restarts at 1, so
+                    // compare ignoring the digits.
+                    let restored = applied(back, to: after).map(normalizingNumbers)
+                    #expect(restored == normalizingNumbers(text), "round trip \(text.debugDescription) line \(line)")
                 }
             }
         }
@@ -166,10 +173,10 @@ struct ListIndentationTests {
             == "- a\n  - b")
         let ordered = "1. a\n2. b"
         #expect(applied(ListIndentation.indent(in: ordered, selection: caret(line: 1, in: ordered)), to: ordered)
-            == "1. a\n   2. b")
+            == "1. a\n   1. b")
         let tens = "10. a\n11. b"
         #expect(applied(ListIndentation.indent(in: tens, selection: caret(line: 1, in: tens)), to: tens)
-            == "10. a\n    11. b")
+            == "10. a\n    1. b")
         let nested = "- a\n  - b"
         #expect(ListIndentation.indent(in: nested, selection: caret(line: 1, in: nested)) == .refused)
     }
