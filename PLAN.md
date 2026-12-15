@@ -366,6 +366,7 @@ De-risking order is deliberate: **storage/sync first** (hardest to retrofit), th
 - [ ] Track B — UX Phase 3 revised (`specs/ux-phase3/`, amendments in 06): search · editor header + accessory bar · Today · shell (4 tabs + Search, launch tab default Today) · widget deep links + check-off.
 - [ ] Track C — capture & alerts (`specs/capture-alerts/`, written after B): time-of-day token · due notifications derived from the index · interactive/Lock Screen widgets + Control Center · Share Extension.
 - [ ] Track D — planning rituals (`specs/planning/`, written after C2): time-blocking · Plan-my-day · weekly review.
+- [ ] Track E — editor modes (`specs/editor-modes/`): Phase 1, fixes shipped to `main` one PR each (`Editor:`) — restyle only the edited block (D1) · keystroke body work (D1) · structure-aware Tab/Shift-Tab + Return-outdent (D3; accessory-bar buttons on `ui/program`) · list indent from the parse (D2) · Source cleanup (one font and size, nothing drawn, no auto-align) · Phase 2 on `ui/program` — one editing screen: Show Markdown ⌘/ + Preview ⌘E, `EditorMode` → two axes · Phase 3 DEFERRED — retire ReadingKit when Robert says the hybrid reads well enough.
 
 ### M10 — DEFERRED (user decision 2026-08-17) — Release / distribution
 **Remote vault note:** the Developer ID build must still embed `notetaker-mcp` only — `notetaker-remote` is never shipped in the .app.
