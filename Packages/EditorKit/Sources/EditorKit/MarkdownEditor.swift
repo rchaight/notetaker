@@ -895,6 +895,14 @@ struct EditorParseCache {
             private var tableSnapshot: String?
 
             private func updateTableTracking(_ textView: NSTextView) {
+                // Source shows the file as typed: no automatic re-pad, and
+                // forget the anchor so a hand edit made in Source is not
+                // aligned later after a switch to Live.
+                guard livePreview else {
+                    tableAnchor = nil
+                    tableSnapshot = nil
+                    return
+                }
                 let ns = textView.string as NSString
                 let location = textView.selectedRange().location
                 // tableRegions refreshes in restyle, which runs AFTER this
@@ -1163,7 +1171,7 @@ struct EditorParseCache {
                         fragment.theme = theme
                         return fragment
                     }
-                    if let region = codeRegions.first(where: {
+                    if livePreview, let region = codeRegions.first(where: {
                         NSIntersectionRange($0.range, paragraphRange).length > 0
                     }) {
                         let fragment = CodeCardLayoutFragment(
@@ -1186,7 +1194,7 @@ struct EditorParseCache {
                         fragment.hovered = heading.key == hoveredHeadingKey
                         return fragment
                     }
-                    let chipHits = tagChipRanges.filter {
+                    let chipHits = !livePreview ? [] : tagChipRanges.filter {
                         NSIntersectionRange($0.range, paragraphRange).length > 0
                     }
                     if !chipHits.isEmpty {
@@ -1208,7 +1216,8 @@ struct EditorParseCache {
                         return fragment
                     }
                 }
-                if let paragraph = textElement as? NSTextParagraph {
+                // Source draws nothing over the raw syntax (spec E07).
+                if livePreview, let paragraph = textElement as? NSTextParagraph {
                     let content = paragraph.attributedString.string
                     if BlockquoteDetection.isQuoteParagraph(content) {
                         let fragment = QuoteBarLayoutFragment(
@@ -1789,7 +1798,7 @@ struct EditorParseCache {
                         fragment.theme = theme
                         return fragment
                     }
-                    if let region = codeRegions.first(where: {
+                    if livePreview, let region = codeRegions.first(where: {
                         NSIntersectionRange($0.range, paragraphRange).length > 0
                     }) {
                         let fragment = CodeCardLayoutFragment(
@@ -1813,7 +1822,7 @@ struct EditorParseCache {
                         fragment.hovered = true
                         return fragment
                     }
-                    let chipHits = tagChipRanges.filter {
+                    let chipHits = !livePreview ? [] : tagChipRanges.filter {
                         NSIntersectionRange($0.range, paragraphRange).length > 0
                     }
                     if !chipHits.isEmpty {
@@ -1835,7 +1844,8 @@ struct EditorParseCache {
                         return fragment
                     }
                 }
-                if let paragraph = textElement as? NSTextParagraph {
+                // Source draws nothing over the raw syntax (spec E07).
+                if livePreview, let paragraph = textElement as? NSTextParagraph {
                     let content = paragraph.attributedString.string
                     if BlockquoteDetection.isQuoteParagraph(content) {
                         let fragment = QuoteBarLayoutFragment(
