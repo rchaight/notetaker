@@ -443,7 +443,10 @@ struct SettingsView: View {
                 Stepper(
                     "Size: \(Int(size.wrappedValue)) pt",
                     value: size,
-                    in: Double(EditorFontPreferences.minSize) ... Double(EditorFontPreferences.maxSize),
+                    // A converted size below minSize stays reachable: + steps up from it, and
+                    // − never jumps it up to minSize.
+                    in: min(Double(EditorFontPreferences.minSize), size.wrappedValue)
+                        ... Double(EditorFontPreferences.maxSize),
                     step: 1
                 )
                 Button("Reset") {

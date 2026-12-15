@@ -62,6 +62,14 @@ public enum EditorFontPreferences {
         min(max(size, minSize), maxSize)
     }
 
+    /// One ⌘= / ⌘− step. Never moves against `delta`: a stored size outside
+    /// `minSize ... maxSize` (the text-size conversion can store one below
+    /// `minSize`) steps by `delta` or stays put, instead of jumping to the
+    /// range's edge.
+    public static func stepped(_ size: CGFloat, by delta: CGFloat) -> CGFloat {
+        min(max(size + delta, min(minSize, size)), max(maxSize, size))
+    }
+
     /// Reads a mode's current design + size, clamping the size and falling
     /// back to defaults for anything unset or unrecognized.
     public static func resolve(mode: EditorMode, store: EditorFontStore) -> (design: String, size: CGFloat) {

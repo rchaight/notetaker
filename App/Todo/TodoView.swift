@@ -206,7 +206,11 @@ struct TodoView: View {
             commands.publish(\.todoTabVisible, false)
             commands.publish(\.todoSelectionCount, 0)
         }
-        .onChange(of: commandTargets.count) { publishTaskCommandState() }
+        // Count only: TodoView can stay alive behind another iOS tab, and a
+        // count change there must not mark the To-Do tab visible again.
+        .onChange(of: commandTargets.count) {
+            commands.publish(\.todoSelectionCount, commandTargets.count)
+        }
         .onChange(of: commands.requestID) {
             guard commands.todoTabVisible,
                   let command = commands.pending, command.scope == .todoSelection else { return }
@@ -480,6 +484,17 @@ struct TodoView: View {
                 }
             }
         }
+        #if os(macOS)
+        // A6 focus-scoped keys, on the List itself and before the batch bar's
+        // inset, so Space on a focused batch-bar button (Full Keyboard Access)
+        // presses that button instead of completing the selection.
+        // Fallbacks if the device check shows a key not arriving:
+        // Space/Return -> delete these two lines and `handleListKey` (⌘↩ / ⌘O remain);
+        // ⌫ -> replace `.onDeleteCommand` with `.onKeyPress(.delete) { handleListKey(.taskDelete) }`.
+        .onKeyPress(.space) { handleListKey(.taskComplete) }
+        .onKeyPress(.return) { handleListKey(.taskOpen) }
+        .onDeleteCommand { performTaskCommand(.taskDelete) }
+        #endif
         .overlay {
             if grouped.values.allSatisfy(\.isEmpty), nextTasks.isEmpty, somedayTasks.isEmpty {
                 ContentUnavailableView(
@@ -494,14 +509,6 @@ struct TodoView: View {
                 batchBar
             }
         }
-        #if os(macOS)
-        // A6 focus-scoped keys. Fallbacks if the device check shows a key not arriving:
-        // Space/Return -> delete these two lines and `handleListKey` (⌘↩ / ⌘O remain);
-        // ⌫ -> replace `.onDeleteCommand` with `.onKeyPress(.delete) { handleListKey(.taskDelete) }`.
-        .onKeyPress(.space) { handleListKey(.taskComplete) }
-        .onKeyPress(.return) { handleListKey(.taskOpen) }
-        .onDeleteCommand { performTaskCommand(.taskDelete) }
-        #endif
     }
 
     private func toggleSelection(_ id: String) {

@@ -290,4 +290,21 @@ struct EditorFontPreferencesTests {
         #expect(store.get("readingFontSize") as? Double == 13.0)
         #expect(store.get("fontSizesRelativeToTextSizeV1") as? Bool == true)
     }
+
+    /// ⌘= / ⌘− move one point in the pressed direction or stay put; a
+    /// converted size below the minimum never jumps up to it.
+    @Test func zoomStepNeverMovesAgainstTheKeyPressed() {
+        let minSize = EditorFontPreferences.minSize
+        let maxSize = EditorFontPreferences.maxSize
+        #expect(EditorFontPreferences.stepped(8, by: -1) == 8)
+        #expect(EditorFontPreferences.stepped(8, by: 1) == 9)
+        #expect(EditorFontPreferences.stepped(20, by: 1) == 21)
+        #expect(EditorFontPreferences.stepped(20, by: -1) == 19)
+        #expect(EditorFontPreferences.stepped(minSize, by: -1) == minSize)
+        #expect(EditorFontPreferences.stepped(maxSize, by: 1) == maxSize)
+        for size in stride(from: CGFloat(1), through: maxSize, by: 1) {
+            #expect(EditorFontPreferences.stepped(size, by: -1) <= size)
+            #expect(EditorFontPreferences.stepped(size, by: 1) >= size)
+        }
+    }
 }
