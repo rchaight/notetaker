@@ -269,6 +269,16 @@ public enum ListIndentation {
         return end
     }
 
+    /// An ordered marker's digit run and value ("10." -> (2, 10)).
+    private static func orderedNumber(_ line: Line) -> (digits: Int, value: Int)? {
+        let rest = (line.text as NSString).substring(from: line.ws)
+        let digits = rest.prefix(while: { $0.isASCII && $0.isNumber })
+        guard !digits.isEmpty, let value = Int(digits) else { return nil }
+        let after = rest.dropFirst(digits.count)
+        guard after.first == "." || after.first == ")" else { return nil }
+        return (digits.count, value)
+    }
+
     private static func spaces(_ n: Int) -> String {
         String(repeating: " ", count: max(0, n))
     }
@@ -288,6 +298,9 @@ public enum ListIndentation {
         let last = max(first, lineIndex(containing: endPos, in: lines))
         let touched = Array(first ... last)
         var leads: [Int: String] = [:]
+        // Extra characters a replaced lead also consumes (an ordered number
+        // that is restarted at 1, see below).
+        var eat: [Int: Int] = [:]
 
         let itemLines = touched.filter { lines[$0].kind == .item }
         if !itemLines.isEmpty {
@@ -298,6 +311,7 @@ public enum ListIndentation {
             }
             guard let head = top.first else { return .refused }
             let target: Int
+            var newParent: Int?
             if outdent {
                 if let parent = lines[head].parent {
                     target = lines[parent].cols
@@ -309,6 +323,7 @@ public enum ListIndentation {
             } else {
                 guard let sibling = lines[head].sibling else { return .refused }
                 target = lines[sibling].contentCol
+                newParent = sibling
             }
             for k in top where lines[k].parent == lines[head].parent {
                 let delta = target - lines[k].cols
@@ -317,6 +332,28 @@ public enum ListIndentation {
                 }
                 for j in k ... subtreeEnd(of: k, in: lines) where !isBlank(lines[j].text) {
                     leads[j] = spaces(lines[j].cols + delta)
+                }
+            }
+            // CommonMark: an ordered item that starts a sub-list straight
+            // after a paragraph must be numbered 1, or it is read as text.
+            // Restart the number where an item becomes the first child.
+            let head0 = lines[head]
+            let hasChildren = lines.contains { $0.kind == .item && $0.parent == head }
+            if !outdent, let newParent, let (digits, value) = orderedNumber(head0), value != 1,
+               !lines.contains(where: { $0.kind == .item && $0.parent == newParent }) {
+                leads[head] = spaces(target) + "1"
+                eat[head] = digits
+            } else if outdent, head0.parent != nil, !hasChildren {
+                // The next sibling becomes the outdented item's first child.
+                var j = subtreeEnd(of: head, in: lines) + 1
+                while j < lines.count, isBlank(lines[j].text) {
+                    j += 1
+                }
+                if j < lines.count, lines[j].kind == .item, lines[j].parent == head0.parent,
+                   lines[j].cols >= target + (head0.contentCol - head0.cols),
+                   leads[j] == nil, let (digits, value) = orderedNumber(lines[j]), value != 1 {
+                    leads[j] = (lines[j].text as NSString).substring(to: lines[j].ws) + "1"
+                    eat[j] = digits
                 }
             }
         } else {
@@ -362,8 +399,11 @@ public enum ListIndentation {
             }
         }
 
+        func oldLength(_ k: Int) -> Int {
+            lines[k].ws + (eat[k] ?? 0)
+        }
         leads = leads.filter { k, lead in
-            lead != (lines[k].text as NSString).substring(to: lines[k].ws)
+            lead != (lines[k].text as NSString).substring(to: oldLength(k))
         }
         guard let firstChanged = leads.keys.min(), let lastChanged = leads.keys.max() else {
             return .refused
@@ -373,8 +413,9 @@ public enum ListIndentation {
         var block = ""
         for k in firstChanged ... lastChanged {
             let l = lines[k]
-            block += (leads[k] ?? (l.text as NSString).substring(to: l.ws))
-            block += (l.text as NSString).substring(from: l.ws)
+            let old = leads[k] == nil ? l.ws : oldLength(k)
+            block += (leads[k] ?? (l.text as NSString).substring(to: old))
+            block += (l.text as NSString).substring(from: old)
             if k < lastChanged {
                 block += "\n"
             }
@@ -388,17 +429,17 @@ public enum ListIndentation {
             let k = lineIndex(containing: p, in: lines)
             var shift = 0
             for c in changed where c < k {
-                shift += (leads[c]?.utf16.count ?? 0) - lines[c].ws
+                shift += (leads[c]?.utf16.count ?? 0) - oldLength(c)
             }
             guard let lead = leads[k] else { return p + shift }
             let off = p - lines[k].range.location
             let newLen = lead.utf16.count
             let newOff: Int = if off == 0, keepLineStart {
                 0
-            } else if off <= lines[k].ws {
+            } else if off <= oldLength(k) {
                 newLen
             } else {
-                off - lines[k].ws + newLen
+                off - oldLength(k) + newLen
             }
             return lines[k].range.location + shift + newOff
         }
