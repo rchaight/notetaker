@@ -367,7 +367,8 @@ struct AppShell: View {
             service: indexService,
             extrasStore: extrasStore,
             quickAddSignal: quickAddSignal,
-            undoCenter: undoCenter
+            undoCenter: undoCenter,
+            commands: commands
         ) { noteId, line in
             notesModel.openNote(noteId, jumpToLine: line)
             selectedTab = "notes"
