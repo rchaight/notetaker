@@ -375,16 +375,12 @@ public struct MarkdownTheme: @unchecked Sendable {
         return style
     }
 
-    /// Display indentation for nested list/task lines: the file keeps its
-    /// 2-space nesting, the editor renders each level with a real indent
-    /// so subtasks read as children (user request). Wrapped lines align
-    /// past the bullet.
-    public func listIndentStyle(level: Int) -> NSParagraphStyle {
-        let style = NSMutableParagraphStyle()
-        let indent = CGFloat(level) * 22
-        style.firstLineHeadIndent = indent
-        style.headIndent = indent + 22
-        return style
+    /// Live Preview's indent per list nesting level (`ListIndentLayout`):
+    /// 22 pt at the default text size, scaling with zoom and Dynamic Type,
+    /// so subtasks read as children (user request) however the file
+    /// spells its nesting.
+    public var listLevelIndent: CGFloat {
+        (22 * baseFontSize / EditorFontPreferences.defaultSize).rounded()
     }
 
     /// Indents quote text clear of the drawn accent bar.
