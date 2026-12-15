@@ -17,8 +17,7 @@ enum HeadlessVaultWriter {
         if let root = VaultRegistry.activeCustomRoot()
             ?? UbiquityContainer.wellKnownDocumentsURL(
                 containerIdentifier: "iCloud.com.rchaight.notetaker"
-            )
-        {
+            ) {
             return root
         }
         return try? await UbiquityContainer.documentsURL()
