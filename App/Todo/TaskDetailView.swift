@@ -28,12 +28,70 @@ struct TaskDetailView: View {
     @State private var fileBullets: [String] = []
     @State private var newSubtask = ""
     @State private var extras = TaskExtrasStore.Extras()
+    /// `extras` as last loaded or saved; the dirty check compares against it.
+    @State private var loadedExtras = TaskExtrasStore.Extras()
     @State private var extrasKey: String?
     @State private var saveState: String?
+    /// A save failure the phone must show (the form caption hides behind the keyboard and is
+    /// replaced by the iCloud warning when offline). The Mac keeps the footer caption.
+    @State private var saveError: String?
+    /// The task this window opened on has a `^id`/extras key and can no longer be found: show
+    /// "Task Not Found" rather than adopting whatever now sits at its old position.
+    @State private var taskLost = false
+    /// A Save is in flight: the buttons are disabled so a double tap cannot start a second
+    /// line write (which would fail on drift and raise a spurious alert) or a second dismiss.
+    @State private var saving = false
     @FocusState private var titleFocused: Bool
     @Environment(\.dismiss) private var dismiss
+    #if os(iOS)
+        @State private var confirmingDiscard = false
+        /// What to do once the user agrees to throw the staged edits away.
+        @State private var discardAction: (() -> Void)?
+    #endif
 
     var body: some View {
+        #if os(iOS)
+            NavigationStack {
+                content
+                    .navigationTitle("Task")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Cancel") { leave { dismiss() } }
+                        }
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Save") {
+                                if let task {
+                                    saveAndExit(task)
+                                }
+                            }
+                            .disabled(task == nil || saving || extrasStore.state == .loading)
+                        }
+                    }
+            }
+            .interactiveDismissDisabled(isDirty)
+            .alert(
+                "Couldn't Save",
+                isPresented: Binding(get: { saveError != nil }, set: {
+                    if !$0 {
+                        saveError = nil
+                    }
+                })
+            ) {
+                Button("OK", role: .cancel) { saveError = nil }
+            } message: {
+                Text(saveError ?? "")
+            }
+            .confirmationDialog("Discard changes?", isPresented: $confirmingDiscard, titleVisibility: .visible) {
+                Button("Discard Changes", role: .destructive) { discardAction?() }
+                Button("Keep Editing", role: .cancel) { discardAction = nil }
+            }
+        #else
+            content
+        #endif
+    }
+
+    private var content: some View {
         Group {
             if let task {
                 VStack(spacing: 0) {
@@ -41,8 +99,10 @@ struct TaskDetailView: View {
                         form(task)
                             .padding(18)
                     }
-                    Divider()
-                    footer(task)
+                    #if os(macOS)
+                        Divider()
+                        footer(task)
+                    #endif
                 }
             } else {
                 ContentUnavailableView(
@@ -56,29 +116,133 @@ struct TaskDetailView: View {
         .task(id: "\(taskId)-\(service.tasksVersion)") { await load() }
     }
 
+    /// Every way out of the sheet that would drop staged edits goes through here: on the phone
+    /// a dirty form asks "Discard changes?" first; on the Mac (separate window) it runs at once.
+    private func leave(_ action: @escaping () -> Void) {
+        #if os(iOS)
+            if isDirty {
+                discardAction = action
+                confirmingDiscard = true
+                return
+            }
+        #endif
+        action()
+    }
+
     // MARK: - Loading
 
+    /// True when saving would change something: mirrors the conditions in `saveLine`, plus the
+    /// iCloud-side extras. False before the first load.
+    private var isDirty: Bool {
+        guard let base = baseline else { return false }
+        let newTitle = titleText.trimmingCharacters(in: .whitespaces)
+        let newAssignee = assignee
+            .trimmingCharacters(in: .whitespaces)
+            .replacingOccurrences(of: "@", with: "")
+        let newKind = kindSelection == "task" ? nil : kindSelection
+        return (!newTitle.isEmpty && newTitle != base.text)
+            || dueDate.map(Self.formatISO) != base.dueDate
+            || startDate.map(Self.formatISO) != base.startDate
+            || priority != base.priority
+            || newAssignee != (base.assignee ?? "")
+            || newKind != base.kind
+            || isMilestone != labels.contains("milestone")
+            || extrasChanged(extras)
+    }
+
+    /// Only the three text fields count: `updatedAt` changes on every save, so comparing the
+    /// whole struct left the form spuriously dirty after a save.
+    private func extrasChanged(_ staged: TaskExtrasStore.Extras) -> Bool {
+        staged.objective != loadedExtras.objective
+            || staged.description != loadedExtras.description
+            || staged.url != loadedExtras.url
+    }
+
+    /// Runs on open and whenever `tasksVersion` bumps (sync, another surface, our own writes).
+    ///
+    /// `TaskRecord.id` is positional (`<note>#<line>`), so once a task is showing it is followed
+    /// by its `^id`, or failing that its raw line, never by `taskId` again: a line inserted above
+    /// it must not make the form adopt the neighbour. While the form has staged edits only the
+    /// non-staged state is refreshed (the record and its raw line, subtasks, bullets), so a later
+    /// save is a three-way merge: staged fields against `baseline`, applied to the current line.
     private func load() async {
+        guard !taskLost else { return }
+        let dirty = isDirty
+        if let current = task {
+            if let found = currentRecord(of: current) {
+                await adopt(found, keepingEdits: dirty)
+            } else if current.blockId != nil || extrasKey != nil {
+                // It has an identity (and maybe extras under it) and is gone: never fall back to
+                // position, or the form would show, and Save would write to, another task. A
+                // dirty form stays as it is: its edits stay reachable, Save fails visibly (the
+                // exact raw line no longer exists) and never writes extras, and the form follows
+                // the task again if its `^id` reappears (a cut-and-paste across a sync).
+                if !dirty {
+                    taskLost = true
+                    task = nil
+                }
+            } else if !dirty {
+                await adoptByPosition()
+            }
+            return
+        }
+        await adoptByPosition()
+    }
+
+    private func adoptByPosition() async {
         let all = service.openTasks() + service.completedTasks()
-        task = all.first { $0.id == taskId } ?? service
+        let found = all.first { $0.id == taskId } ?? service
             .tasks(inNote: taskId.components(separatedBy: "#").first ?? "")
             .first { $0.id == taskId }
-        guard let task else { return }
-        noteTasks = service.tasks(inNote: task.noteId)
-        titleText = task.text
-        priority = task.priority
-        dueDate = task.dueDate.flatMap(Self.parseISO)
-        startDate = task.startDate.flatMap(Self.parseISO)
-        labels = service.taskLabels()[task.id] ?? []
+        guard let found else {
+            task = nil
+            return
+        }
+        await adopt(found, keepingEdits: false)
+    }
+
+    /// The current record of the task `old` described: same `^id` (or `blockId`) when it has
+    /// one, else the same raw line in the same note, nearest to the old line number. Never
+    /// by positional id.
+    private func currentRecord(of old: TaskRecord, rawLine: String? = nil, blockId: String? = nil) -> TaskRecord? {
+        let candidates = service.tasks(inNote: old.noteId)
+        if let id = blockId ?? old.blockId {
+            // A duplicated ^id in one note: follow the copy nearest the old line.
+            if let hit = candidates.filter({ $0.blockId == id })
+                .min(by: { abs($0.line - old.line) < abs($1.line - old.line) }) {
+                return hit
+            }
+        }
+        let raw = rawLine ?? old.rawLine
+        return candidates
+            .filter { $0.rawLine == raw }
+            .min { abs($0.line - old.line) < abs($1.line - old.line) }
+    }
+
+    private func adopt(_ record: TaskRecord, keepingEdits: Bool) async {
+        task = record
+        noteTasks = service.tasks(inNote: record.noteId)
+        subtasks = service.subtasks(of: record)
+        fileBullets = await service.nestedBullets(for: record)
+        if keepingEdits {
+            return
+        }
+        titleText = record.text
+        priority = record.priority
+        dueDate = record.dueDate.flatMap(Self.parseISO)
+        startDate = record.startDate.flatMap(Self.parseISO)
+        labels = service.taskLabels()[record.id] ?? []
         isMilestone = labels.contains("milestone")
-        assignee = task.assignee ?? ""
-        kindSelection = task.kind ?? "task"
-        baseline = task
-        subtasks = service.subtasks(of: task)
-        fileBullets = await service.nestedBullets(for: task)
-        if let key = task.blockId {
-            extrasKey = key
+        assignee = record.assignee ?? ""
+        kindSelection = record.kind ?? "task"
+        baseline = record
+        extrasKey = record.blockId
+        if let key = record.blockId {
             extras = await extrasStore.extras(for: key)
+            loadedExtras = extras
+        } else {
+            extras = TaskExtrasStore.Extras()
+            loadedExtras = TaskExtrasStore.Extras()
         }
     }
 
@@ -113,14 +277,20 @@ struct TaskDetailView: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top, spacing: 10) {
                 Button {
-                    Task {
-                        await service.toggle(task)
-                        dismiss()
+                    leave {
+                        Task {
+                            await service.toggle(task)
+                            dismiss()
+                        }
                     }
                 } label: {
                     Image(systemName: task.checked ? "checkmark.circle.fill" : "circle")
                         .font(.title2)
                         .foregroundStyle(task.checked ? Color.secondary : Color.accentColor)
+                    #if os(iOS)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                    #endif
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(task.checked ? "Reopen" : "Complete")
@@ -138,15 +308,15 @@ struct TaskDetailView: View {
                 }
                 GridRow {
                     rowLabel("Due", "calendar")
-                    datePickerRow(date: $dueDate) {}
+                    datePickerRow("Due date", date: $dueDate) {}
                 }
                 GridRow {
                     rowLabel("Start", "hourglass")
-                    datePickerRow(date: $startDate) {}
+                    datePickerRow("Start date", date: $startDate) {}
                 }
                 GridRow {
                     rowLabel("Priority", "flag")
-                    Picker("", selection: Binding(
+                    Picker("Priority", selection: Binding(
                         get: { priority ?? 0 },
                         set: { priority = $0 == 0 ? nil : $0 }
                     )) {
@@ -157,11 +327,13 @@ struct TaskDetailView: View {
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
-                    .frame(maxWidth: 260)
+                    #if os(macOS)
+                        .frame(maxWidth: 260)
+                    #endif
                 }
                 GridRow {
                     rowLabel("Kind", "bubble.left.and.bubble.right")
-                    Picker("", selection: $kindSelection) {
+                    Picker("Kind", selection: $kindSelection) {
                         Text("Task").tag("task")
                         Text("Next").tag("next")
                         Text("Discuss").tag("discuss")
@@ -181,7 +353,7 @@ struct TaskDetailView: View {
                 }
                 GridRow {
                     rowLabel("Milestone", "diamond")
-                    Toggle("", isOn: $isMilestone)
+                    Toggle("Milestone", isOn: $isMilestone)
                         .labelsHidden()
                         .toggleStyle(.switch)
                         .controlSize(.small)
@@ -203,8 +375,10 @@ struct TaskDetailView: View {
                 GridRow {
                     rowLabel("Note", "note.text")
                     Button {
-                        openNote(task.noteId, task.line)
-                        dismiss()
+                        leave {
+                            openNote(task.noteId, task.line)
+                            dismiss()
+                        }
                     } label: {
                         Text(noteName(task.noteId))
                             .foregroundStyle(Color.accentColor)
@@ -316,41 +490,134 @@ struct TaskDetailView: View {
             }
             Spacer()
             Button("Cancel", role: .cancel) { dismiss() }
-            Button("Save") { Task { await saveAll(task) } }
-                .disabled(extrasStore.state == .loading)
-            Button("Save & Exit") {
-                // Dismiss as soon as the markdown line (the source of
-                // truth) is written — a slow iCloud round-trip for the
-                // extras must never hold the window open; it finishes in
-                // the background.
+            Button("Save") {
+                guard !saving else { return }
+                saving = true
                 Task {
-                    await saveLine(task)
-                    var key = extrasKey
-                    if key == nil {
-                        key = await service.ensureStableId(task)
-                    }
-                    dismiss()
-                    if let key {
-                        _ = await extrasStore.save(extras, for: key)
-                    }
+                    await saveAll(task)
+                    saving = false
                 }
             }
-            .buttonStyle(.borderedProminent)
-            .disabled(extrasStore.state == .loading)
+            .disabled(saving || extrasStore.state == .loading)
+            Button("Save & Exit") { saveAndExit(task) }
+                .buttonStyle(.borderedProminent)
+                .disabled(saving || extrasStore.state == .loading)
         }
         .padding(12)
         .background(.bar)
     }
 
-    /// ONE atomic line rewrite composing every staged field diff —
-    /// sequential single-field writes would invalidate each other's
-    /// rawLine anchors.
-    private func saveAll(_ task: TaskRecord) async {
-        await saveLine(task)
-        await saveExtras(task)
+    private func saveFailed(_ message: String = "The note changed since this task was opened. Close and reopen it.") {
+        saveState = "Couldn't save: " + message
+        saveError = message
     }
 
-    private func saveLine(_ task: TaskRecord) async {
+    /// After the line is written: adopt the rewritten record as the new baseline (so a second
+    /// Save anchors on the new raw line) and put the staged extras back over what it reloads.
+    @discardableResult
+    private func adoptSaved(
+        _ task: TaskRecord, rawLine: String, key: String?, staged: TaskExtrasStore.Extras
+    ) async -> TaskRecord? {
+        guard let current = currentRecord(of: task, rawLine: rawLine, blockId: key) else { return nil }
+        await adopt(current, keepingEdits: false)
+        extras = staged
+        if let key {
+            extrasKey = key
+        }
+        return current
+    }
+
+    /// Dismiss as soon as the markdown line (the source of truth) is written — on the Mac a slow
+    /// iCloud round-trip for the extras must never hold the window open, so it finishes in the
+    /// background. On the phone the extras are awaited and the sheet only closes on success, so an
+    /// offline save is reported instead of silently dropping the description. Nothing is
+    /// dismissed when the line could not be written, so the edits stay on screen.
+    private func saveAndExit(_ task: TaskRecord) {
+        guard !saving else { return }
+        saving = true
+        Task {
+            defer { saving = false }
+            guard let newRaw = await saveLine(task) else {
+                saveFailed()
+                return
+            }
+            let staged = extras
+            let changed = extrasChanged(staged)
+            var key = extrasKey
+            if key == nil, changed {
+                // The line was just rewritten, so find it again before touching it.
+                guard let found = currentRecord(of: task, rawLine: newRaw),
+                      let assigned = await service.ensureStableId(found)
+                else {
+                    await adoptSaved(task, rawLine: newRaw, key: nil, staged: staged)
+                    saveFailed("The description could not be saved because the note changed.")
+                    return
+                }
+                key = assigned
+            }
+            #if os(iOS)
+                if let key, changed {
+                    guard await extrasStore.save(staged, for: key) else {
+                        await adoptSaved(task, rawLine: newRaw, key: key, staged: staged)
+                        saveFailed("The description could not be saved. Check iCloud and try again.")
+                        return
+                    }
+                }
+                dismiss()
+            #else
+                dismiss()
+                if let key, changed {
+                    _ = await extrasStore.save(staged, for: key)
+                }
+            #endif
+        }
+    }
+
+    /// ONE atomic line rewrite composing every staged field diff —
+    /// sequential single-field writes would invalidate each other's
+    /// rawLine anchors. Afterwards the task is found again by `^id` or its rewritten line
+    /// (never by positional id), adopted as the new baseline, and the staged extras are saved
+    /// under the key captured before anything was reloaded.
+    private func saveAll(_ start: TaskRecord) async {
+        guard let newRaw = await saveLine(start) else {
+            saveFailed()
+            return
+        }
+        let staged = extras
+        let changed = extrasChanged(staged)
+        var key = extrasKey
+        if key == nil, changed {
+            guard let found = currentRecord(of: start, rawLine: newRaw),
+                  let assigned = await service.ensureStableId(found)
+            else {
+                await adoptSaved(start, rawLine: newRaw, key: nil, staged: staged)
+                saveFailed("The description could not be saved because the note changed.")
+                return
+            }
+            key = assigned
+        }
+        await adoptSaved(start, rawLine: newRaw, key: key, staged: staged)
+        guard changed, let key else {
+            saveState = "Saved ✓"
+            try? await Task.sleep(for: .seconds(2))
+            saveState = nil
+            return
+        }
+        saveState = "Saving…"
+        let saved = await extrasStore.save(staged, for: key)
+        if saved {
+            loadedExtras = staged
+        } else {
+            saveError = "The description could not be saved. Check iCloud and try again."
+        }
+        saveState = saved ? "Saved ✓" : nil
+        try? await Task.sleep(for: .seconds(2))
+        saveState = nil
+    }
+
+    /// Writes the staged field diffs onto the task's line. Returns the rewritten raw line, or nil
+    /// when the line could not be written (it drifted, or the write failed).
+    private func saveLine(_ task: TaskRecord) async -> String? {
         saveState = "Saving…"
         let base = baseline ?? task
         let newTitle = titleText.trimmingCharacters(in: .whitespaces)
@@ -361,8 +628,11 @@ struct TaskDetailView: View {
             .replacingOccurrences(of: "@", with: "")
         let newKind = kindSelection == "task" ? nil : kindSelection
         let milestone = isMilestone
+        let hadMilestone = labels.contains("milestone")
+        let newPriority = priority
+        var result = task.rawLine
 
-        await service.rewriteTaskLine(task) { line in
+        let written = await service.rewriteTaskLine(task) { line in
             var rewritten = line
             if !newTitle.isEmpty, newTitle != base.text {
                 rewritten = TaskLineRewriter.replacingText(rewritten, with: newTitle)
@@ -373,8 +643,8 @@ struct TaskDetailView: View {
             if newStart != base.startDate {
                 rewritten = TaskLineRewriter.settingStartDate(rewritten, to: newStart)
             }
-            if priority != base.priority {
-                rewritten = TaskLineRewriter.settingPriority(rewritten, to: priority)
+            if newPriority != base.priority {
+                rewritten = TaskLineRewriter.settingPriority(rewritten, to: newPriority)
             }
             if newAssignee != (base.assignee ?? "") {
                 rewritten = TaskLineRewriter.settingAssignee(
@@ -384,14 +654,15 @@ struct TaskDetailView: View {
             if newKind != base.kind {
                 rewritten = TaskLineRewriter.settingKind(rewritten, to: newKind)
             }
-            let hadMilestone = (service.taskLabels()[base.id] ?? []).contains("milestone")
             if milestone != hadMilestone {
                 rewritten = milestone
                     ? TaskLineRewriter.addingLabel(rewritten, label: "milestone")
                     : TaskLineRewriter.removingLabel(rewritten, label: "milestone")
             }
+            result = rewritten
             return rewritten
         }
+        return written ? result : nil
     }
 
     private func rowLabel(_ text: String, _ icon: String) -> some View {
@@ -401,11 +672,11 @@ struct TaskDetailView: View {
     }
 
     private func datePickerRow(
-        date: Binding<Date?>, commit: @escaping () -> Void
+        _ label: String, date: Binding<Date?>, commit: @escaping () -> Void
     ) -> some View {
         HStack {
             DatePicker(
-                "",
+                label,
                 selection: Binding(
                     get: { date.wrappedValue ?? Date() },
                     set: { date.wrappedValue = $0; commit() }
@@ -437,7 +708,13 @@ struct TaskDetailView: View {
             Menu("Add…") {
                 ForEach(noteTasks.filter { $0.id != task.id && !$0.checked }) { other in
                     Button(other.text) {
-                        Task { await service.addDependency(dependent: task, target: other) }
+                        Task {
+                            // The dependent's own line changed: adopt it, keeping staged edits, so
+                            // later saves anchor on the new raw line.
+                            guard let newRaw = await service.addDependency(dependent: task, target: other),
+                                  let found = currentRecord(of: task, rawLine: newRaw) else { return }
+                            await adopt(found, keepingEdits: isDirty)
+                        }
                     }
                 }
             }
@@ -449,23 +726,11 @@ struct TaskDetailView: View {
     private func projectMenu(_ task: TaskRecord) -> some View {
         Menu {
             ForEach(service.projects().filter { $0.id != task.noteId }, id: \.id) { project in
-                Button(project.title) {
-                    Task {
-                        if await service.moveTask(task, toNote: project.id) {
-                            dismiss()
-                        }
-                    }
-                }
+                Button(project.title) { leave { move(task, to: project.id) } }
             }
             if task.noteId != "Inbox.md" {
                 Divider()
-                Button("Inbox") {
-                    Task {
-                        if await service.moveTask(task, toNote: "Inbox.md") {
-                            dismiss()
-                        }
-                    }
-                }
+                Button("Inbox") { leave { move(task, to: "Inbox.md") } }
             }
         } label: {
             Text(service.projects().first { $0.id == task.noteId }?.title ?? "Move to…")
@@ -474,22 +739,12 @@ struct TaskDetailView: View {
         .fixedSize()
     }
 
-    // MARK: - Commits (each through the grammar-safe write engines)
-
-    private func saveExtras(_ task: TaskRecord) async {
-        saveState = "Saving…"
-        var key = extrasKey
-        if key == nil {
-            key = await service.ensureStableId(task)
-            extrasKey = key
+    private func move(_ task: TaskRecord, to noteId: String) {
+        Task {
+            if await service.moveTask(task, toNote: noteId) {
+                dismiss()
+            }
         }
-        guard let key else {
-            saveState = "Couldn't assign an id"
-            return
-        }
-        saveState = await extrasStore.save(extras, for: key) ? "Saved ✓" : nil
-        try? await Task.sleep(for: .seconds(2))
-        saveState = nil
     }
 
     private func noteName(_ noteId: String) -> String {

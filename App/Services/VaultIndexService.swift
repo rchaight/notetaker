@@ -629,24 +629,32 @@ final class VaultIndexService {
         onNoteMutated?(task.noteId)
     }
 
-    /// Generic single-line rewrite with the full outbound-write discipline.
-    func rewriteTaskLine(_ task: TaskRecord, transform: (String) -> String) async {
-        guard let root, let indexer else { return }
+    /// Generic single-line rewrite with the full outbound-write discipline. Returns false when
+    /// nothing could be written (the line drifted since `task` was read, or the write failed);
+    /// true when the line was rewritten or the transform left it unchanged.
+    @discardableResult
+    func rewriteTaskLine(_ task: TaskRecord, transform: (String) -> String) async -> Bool {
+        guard let root, let indexer else { return false }
         await beforeNoteMutation?(task.noteId)
         let url = root.appendingPathComponent(task.noteId)
         guard let contents = try? await store.readString(at: url),
               let line = TaskLineToggler.locate(
                   contents: contents, anchorLine: task.line, expectedRawLine: task.rawLine
               )
-        else { return }
+        else { return false }
         let rewritten = transform(task.rawLine)
-        guard rewritten != task.rawLine else { return }
+        guard rewritten != task.rawLine else { return true }
         let updated = TaskLineToggler.replacingLine(contents, at: line, with: rewritten)
-        try? await store.writeString(updated, to: url)
+        do {
+            try await store.writeString(updated, to: url)
+        } catch {
+            return false
+        }
         try? indexer.index(noteId: task.noteId, contents: updated, modifiedAt: nil)
         knownMTimes[task.noteId] = nil
         tasksVersion += 1
         onNoteMutated?(task.noteId)
+        return true
     }
 
     func setPriority(_ task: TaskRecord, priority: Int?) async {
@@ -709,32 +717,36 @@ final class VaultIndexService {
     /// "Blocked by": gives `target` a ^block-id when needed and appends
     /// blockedby:^id to `dependent`. Both lines live in the same note; one
     /// read→rewrite→write pass keeps it atomic.
-    func addDependency(dependent: TaskRecord, target: TaskRecord) async {
+    /// Returns the dependent's new raw line when the note was written (so a caller holding the
+    /// dependent can find it again), nil when nothing was written.
+    @discardableResult
+    func addDependency(dependent: TaskRecord, target: TaskRecord) async -> String? {
         guard let root, let indexer, dependent.noteId == target.noteId,
-              dependent.id != target.id else { return }
+              dependent.id != target.id else { return nil }
         await beforeNoteMutation?(dependent.noteId)
         let url = root.appendingPathComponent(dependent.noteId)
         guard var contents = try? await store.readString(at: url),
               let targetLine = TaskLineToggler.locate(
                   contents: contents, anchorLine: target.line, expectedRawLine: target.rawLine
               )
-        else { return }
+        else { return nil }
         let (newTargetLine, blockId) = TaskLineRewriter.ensuringBlockId(target.rawLine)
         if newTargetLine != target.rawLine {
             contents = TaskLineToggler.replacingLine(contents, at: targetLine, with: newTargetLine)
         }
         guard let dependentLine = TaskLineToggler.locate(
             contents: contents, anchorLine: dependent.line, expectedRawLine: dependent.rawLine
-        ) else { return }
+        ) else { return nil }
         let newDependentLine = TaskLineRewriter.addingDependency(dependent.rawLine, on: blockId)
         guard newDependentLine != dependent.rawLine || newTargetLine != target.rawLine
-        else { return }
+        else { return nil }
         contents = TaskLineToggler.replacingLine(contents, at: dependentLine, with: newDependentLine)
         try? await store.writeString(contents, to: url)
         try? indexer.index(noteId: dependent.noteId, contents: contents, modifiedAt: nil)
         knownMTimes[dependent.noteId] = nil
         tasksVersion += 1
         onNoteMutated?(dependent.noteId)
+        return newDependentLine
     }
 
     /// Creates a project note (frontmatter-marked) at the vault root and
@@ -785,9 +797,9 @@ final class VaultIndexService {
         let (_, id) = TaskLineRewriter.ensuringBlockId(
             task.rawLine, preferred: "t-" + suffix
         )
-        await rewriteTaskLine(task) { line in
+        guard await rewriteTaskLine(task, transform: { line in
             TaskLineRewriter.ensuringBlockId(line, preferred: "t-" + suffix).line
-        }
+        }) else { return nil }
         return id
     }
 

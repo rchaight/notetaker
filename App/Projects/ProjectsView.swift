@@ -10,6 +10,8 @@ struct ProjectsView: View {
     var extrasStore = TaskExtrasStore()
     /// Ribbon signal: each increment opens the New Project prompt.
     var newProjectSignal = 0
+    /// iPhone: non-nil when Browse swapped this view in; adds a "Browse" back button.
+    var onBrowseBack: (() -> Void)?
     @State private var projects: [NoteRecord] = []
     @State private var progress: [String: (done: Int, total: Int)] = [:]
     @State private var selectedId: String?
@@ -24,6 +26,7 @@ struct ProjectsView: View {
             }
             .navigationTitle("Projects")
             .settingsButton()
+            .browseBackButton(onBrowseBack)
             .navigationSplitViewColumnWidth(min: 220, ideal: 300, max: 420)
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {

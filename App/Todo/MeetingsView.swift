@@ -12,6 +12,8 @@ struct MeetingsView: View {
     let service: VaultIndexService
     let extrasStore: TaskExtrasStore
     var openNote: (String, Int?) -> Void = { _, _ in }
+    /// iPhone: non-nil when Browse swapped this view in; adds a "Browse" back button.
+    var onBrowseBack: (() -> Void)?
 
     @State private var tasks: [TaskRecord] = []
     @State private var selectedPerson: String?
@@ -98,6 +100,7 @@ struct MeetingsView: View {
             .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 340)
             .navigationTitle("Meetings")
             .settingsButton()
+            .browseBackButton(onBrowseBack)
             .overlay {
                 if people.isEmpty {
                     ContentUnavailableView(

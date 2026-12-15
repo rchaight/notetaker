@@ -8,6 +8,8 @@ import SwiftUI
 /// beta toolbar bridge breaks `.toolbar`/`.navigationTitle` on macOS.
 struct CalendarView: View {
     let openDailyNote: (Date) -> Void
+    /// iPhone: true when Browse pushes this view onto its own navigation stack.
+    var embedded = false
 
     @AppStorage("calendarTabRange") private var rangeMode = "week"
     @Environment(\.scenePhase) private var scenePhase
@@ -33,8 +35,12 @@ struct CalendarView: View {
 
     var body: some View {
         #if os(iOS)
-            NavigationStack {
-                inner.navigationTitle("Calendar").settingsButton()
+            if embedded {
+                inner.navigationTitle("Calendar").navigationBarTitleDisplayMode(.inline).settingsButton()
+            } else {
+                NavigationStack {
+                    inner.navigationTitle("Calendar").settingsButton()
+                }
             }
         #else
             inner
@@ -66,38 +72,86 @@ struct CalendarView: View {
 
     // MARK: Header
 
-    private var header: some View {
-        HStack(spacing: 10) {
-            Button { step(-1) } label: {
-                IconLabel(isWeek ? "Previous Week" : "Previous Day", systemImage: "chevron.left")
-            }
-            .help(isWeek ? "Previous week" : "Previous day")
-            Button("Today") { anchor = calendar.startOfDay(for: Date()) }
-                .help("Jump to today")
-            Button { step(1) } label: {
-                IconLabel(isWeek ? "Next Week" : "Next Day", systemImage: "chevron.right")
-            }
-            .help(isWeek ? "Next week" : "Next day")
-            Picker("Range", selection: $rangeMode) {
-                Text("Day").tag("day")
-                Text("Week").tag("week")
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .frame(width: 120)
-            Text(titleText)
-                .font(.headline)
-                .lineLimit(1)
-            Spacer()
-            Button("Daily Note", systemImage: "note.text") {
-                openDailyNote(anchor)
-            }
-            .help("Open the daily note for \(DayKey.string(for: anchor, calendar: calendar))")
+    #if os(macOS)
+        private var header: some View {
+            macHeader
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(DS.Colors.surfaceHeader)
-    }
+    #else
+        private var header: some View {
+            VStack(spacing: DS.Spacing.s) {
+                HStack {
+                    IconButton(
+                        isWeek ? "Previous week" : "Previous day",
+                        systemImage: "chevron.left",
+                        tint: .accentColor
+                    ) { step(-1) }
+                    Text(titleText)
+                        .font(.headline)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity)
+                        .accessibilityAddTraits(.isHeader)
+                    IconButton(
+                        isWeek ? "Next week" : "Next day",
+                        systemImage: "chevron.right",
+                        tint: .accentColor
+                    ) { step(1) }
+                }
+                HStack {
+                    Picker("Range", selection: $rangeMode) {
+                        Text("Day").tag("day")
+                        Text("Week").tag("week")
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .frame(maxWidth: 200)
+                    Spacer(minLength: DS.Spacing.s)
+                    Button("Today") { anchor = calendar.startOfDay(for: Date()) }
+                    IconButton("Open daily note", systemImage: "note.text", tint: .accentColor) {
+                        openDailyNote(anchor)
+                    }
+                }
+            }
+            .padding(.horizontal, DS.Spacing.l)
+            .padding(.vertical, DS.Spacing.s)
+            .background(DS.Colors.surfaceHeader)
+        }
+    #endif
+
+    #if os(macOS)
+        private var macHeader: some View {
+            HStack(spacing: 10) {
+                Button { step(-1) } label: {
+                    IconLabel(isWeek ? "Previous Week" : "Previous Day", systemImage: "chevron.left")
+                }
+                .help(isWeek ? "Previous week" : "Previous day")
+                Button("Today") { anchor = calendar.startOfDay(for: Date()) }
+                    .help("Jump to today")
+                Button { step(1) } label: {
+                    IconLabel(isWeek ? "Next Week" : "Next Day", systemImage: "chevron.right")
+                }
+                .help(isWeek ? "Next week" : "Next day")
+                Picker("Range", selection: $rangeMode) {
+                    Text("Day").tag("day")
+                    Text("Week").tag("week")
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(width: 120)
+                Text(titleText)
+                    .font(.headline)
+                    .lineLimit(1)
+                Spacer()
+                Button("Daily Note", systemImage: "note.text") {
+                    openDailyNote(anchor)
+                }
+                .help("Open the daily note for \(DayKey.string(for: anchor, calendar: calendar))")
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .background(DS.Colors.surfaceHeader)
+        }
+    #endif
 
     private var titleText: String {
         if !isWeek {

@@ -13,6 +13,10 @@ import SwiftUI
 struct SettingsView: View {
     /// General / Notes
     @AppStorage("noteSortOrder") private var noteSortOrder = "name"
+    #if os(iOS)
+        @AppStorage(AppShell.launchTabKey) private var launchTab = "today"
+        @AppStorage(Haptics.enabledKey) private var hapticsEnabled = true
+    #endif
     // Calendar
     @AppStorage("dailyNoteTemplate") private var dailyTemplate = NotesModel.defaultDailyTemplate
     @State private var calendarAccess = CalendarService.accessState()
@@ -330,6 +334,32 @@ struct SettingsView: View {
             Section("About") {
                 LabeledContent("Version", value: Self.versionDescription)
             }
+            #if os(iOS)
+                Section {
+                    Picker("Open on", selection: Binding(
+                        get: { AppShell.launchTabs.contains(launchTab) ? launchTab : "today" },
+                        set: { launchTab = $0 }
+                    )) {
+                        Text("Notes").tag("notes")
+                        Text("Tasks").tag("todo")
+                        Text("Today").tag("today")
+                        Text("Browse").tag("browse")
+                    }
+                } header: {
+                    Text("Launch")
+                } footer: {
+                    Text(
+                        "The tab Notetaker shows when it starts. Opening the app from a widget or a link goes straight to that item instead."
+                    )
+                }
+                Section {
+                    Toggle("Haptic feedback", isOn: $hapticsEnabled)
+                } header: {
+                    Text("Feedback")
+                } footer: {
+                    Text("Also follows iOS Settings › Sounds & Haptics › System Haptics.")
+                }
+            #endif
             Section("Notes list") {
                 Picker("Sort notes by", selection: $noteSortOrder) {
                     Text("Name").tag("name")
