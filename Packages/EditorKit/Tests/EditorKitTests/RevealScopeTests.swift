@@ -171,6 +171,10 @@ private let revealFixtures: [String] = [
     "**one** plain **two**\n\nsecond *line* here\n",
     "## Section\n\nbody with `code` and [docs](https://example.com)\n\n### Sub\n\ntail\n",
     "- item **bold** and *lean*\n- [ ] task with #tag and @person\n  - nested ==marked==\n",
+    // Nested list, all three marker types and a 4-space level: the list
+    // paragraph styles (editor-modes/05) must not depend on the window.
+    "- bullet **b**\n    - four-space child\n        1. ordered grandchild\n"
+        + "- [ ] task *lean*\n    - [x] done child\n  continued `code`\n\n10. ten\n* star item\n",
     "> quoted **wisdom**\n> more > nested\n\nplain tail\n",
     "```swift\nlet a = 1\n```\n\nafter the fence **b**\n",
     "above\n\n---\n\nbelow *lean*\n",

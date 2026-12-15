@@ -259,9 +259,11 @@ public enum MarkdownHighlighter {
         for item in styled {
             write(theme.attributes(for: item.kind), item.range)
         }
-        // Nested list/task lines get amplified display indentation: 2
-        // source spaces = one visual level.
-        Self.applyListIndents(text: text, theme: theme, write: write)
+        // List lines: indentation from the parsed structure; wrapped lines
+        // hang under the item's text. Live amplifies nesting.
+        Self.applyListIndents(
+            text: text, styled: styled, theme: theme, live: reveal != nil, window: clip, write: write
+        )
         // Standalone image lines reserve room below for the thumbnail the
         // layout fragment draws.
         for item in styled {
@@ -329,22 +331,20 @@ public enum MarkdownHighlighter {
         }
     }
 
-    private static let listLineRegex = try? NSRegularExpression(
-        pattern: "^( *)(?:[-*+]|[0-9]+[.)]) ",
-        options: [.anchorsMatchLines]
-    )
-
+    /// One paragraph style per list line of the parse (`ListIndentLayout`),
+    /// for the lines touching `window`. `live` = Live Preview: glyph
+    /// substitution and amplified nesting; Source adds no first-line indent.
     static func applyListIndents(
         text: String,
+        styled: [StyledRange],
         theme: MarkdownTheme,
+        live: Bool,
+        window: NSRange,
         write: ([NSAttributedString.Key: Any], NSRange) -> Void
     ) {
-        guard let regex = listLineRegex else { return }
-        let ns = text as NSString
-        for match in regex.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
-            let level = match.range(at: 1).length / 2
-            guard level > 0 else { continue }
-            write([.paragraphStyle: theme.listIndentStyle(level: level)], ns.paragraphRange(for: match.range))
+        var metrics = ListIndentLayout.Metrics(text: text, theme: theme, live: live)
+        for line in ListIndentLayout.lines(in: text, styled: styled, within: window) {
+            write([.paragraphStyle: metrics.paragraphStyle(for: line)], line.paragraph)
         }
     }
 
