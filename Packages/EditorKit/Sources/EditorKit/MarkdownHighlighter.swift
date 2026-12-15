@@ -69,9 +69,69 @@ public struct RevealScope: Equatable, Sendable {
 /// parse. Attribute-only edits: never mutates characters, so calling this
 /// from a text-change callback cannot recurse.
 public enum MarkdownHighlighter {
-    /// The editor's one parse: every styled pass and lookup starts here.
+    /// The styled ranges the editor works from; every styled pass and lookup
+    /// starts here. `MarkdownStyler.styleRanges` minus:
+    /// - every range that starts inside the frontmatter block: metadata, not
+    ///   markdown (`key: value` lines over the closing `---` read as a
+    ///   heading);
+    /// - every heading made only by an empty bullet under a text line.
     public static func parse(_ text: String) -> [StyledRange] {
-        MarkdownStyler.styleRanges(in: text)
+        let ns = text as NSString
+        let bodyStart = MarkdownDocument(source: text).bodyUTF16Offset
+        return MarkdownStyler.styleRanges(in: text).filter { item in
+            item.range.location >= bodyStart && !isEmptyBulletHeading(item, in: ns)
+        }
+    }
+
+    /// A setext heading underlined by a single `-`. CommonMark reads the line
+    /// above a new, still empty bullet that way until its first character is
+    /// typed; nobody means a heading by it. Two dashes or more stay one.
+    private static func isEmptyBulletHeading(_ item: StyledRange, in ns: NSString) -> Bool {
+        guard item.kind == .heading(level: 2), NSMaxRange(item.range) <= ns.length else { return false }
+        let first = ns.paragraphRange(for: NSRange(location: item.range.location, length: 0))
+        let indent = columns(from: first.location, to: item.range.location, in: ns)
+        // The underline is the first line of nothing but dashes. The range can
+        // run one line past it; a `##` heading has no second line at all.
+        var location = NSMaxRange(first)
+        while location < NSMaxRange(item.range) {
+            let line = ns.paragraphRange(for: NSRange(location: location, length: 0))
+            if let dashes = underlineDashes(in: line, headingIndent: indent, of: ns) {
+                return dashes == 1
+            }
+            location = NSMaxRange(line)
+        }
+        return false
+    }
+
+    /// How many dashes `line` underlines with, after its blanks and quote
+    /// marks; nil when it is text.
+    private static func underlineDashes(
+        in line: NSRange, headingIndent: Int, of ns: NSString
+    ) -> Int? {
+        let end = NSMaxRange(line)
+        var index = line.location
+        while index < end, [0x20, 0x09, 0x3E].contains(ns.character(at: index)) { // space, tab, >
+            index += 1
+        }
+        // Four columns further in than the heading is a continuation line.
+        guard columns(from: line.location, to: index, in: ns) < headingIndent + 4 else { return nil }
+        let dashes = index
+        while index < end, ns.character(at: index) == 0x2D { // -
+            index += 1
+        }
+        let count = index - dashes
+        while index < end, [0x20, 0x09, 0x0A, 0x0D].contains(ns.character(at: index)) {
+            index += 1
+        }
+        return count > 0 && index == end ? count : nil
+    }
+
+    /// The width of a line's prefix in columns; a tab runs to the next
+    /// multiple of four.
+    private static func columns(from start: Int, to end: Int, in ns: NSString) -> Int {
+        (start ..< end).reduce(0) { column, index in
+            ns.character(at: index) == 0x09 ? column + 4 - column % 4 : column + 1
+        }
     }
 
     /// - Parameter styled: a parse of `storage`'s text the caller already
@@ -79,7 +139,7 @@ public enum MarkdownHighlighter {
     /// - Parameter groups: marker groups for that parse; nil derives them.
     /// - Parameter reveal: Live Preview — syntax markers outside this scope
     ///   are rendered near-invisible. Pass nil for source mode (all markers
-    ///   visible).
+    ///   visible, one font and size, weight, slant and colour only).
     /// - Parameter dimOutside: Focus mode — text outside this range (the
     ///   cursor's paragraph) recedes to the theme's dim color.
     /// Returns the styled ranges it used so callers (the editor
@@ -327,18 +387,19 @@ public enum MarkdownHighlighter {
             storage.addAttributes(attributes, range: target)
         }
 
+        let source = reveal == nil
         storage.setAttributes(theme.baseAttributes, range: clip)
         for item in styled {
-            write(theme.attributes(for: item.kind), item.range)
+            write(source ? theme.sourceAttributes(for: item.kind) : theme.attributes(for: item.kind), item.range)
         }
         // List lines: indentation from the parsed structure; wrapped lines
         // hang under the item's text. Live amplifies nesting.
         Self.applyListIndents(
-            text: text, styled: styled, theme: theme, live: reveal != nil, window: clip, write: write
+            text: text, styled: styled, theme: theme, live: !source, window: clip, write: write
         )
-        // Standalone image lines reserve room below for the thumbnail the
-        // layout fragment draws.
-        for item in styled {
+        // Live: standalone image lines reserve room below for the thumbnail
+        // the layout fragment draws.
+        for item in styled where !source {
             guard case .image = item.kind, NSMaxRange(item.range) <= fullRange.length else { continue }
             let paragraph = ns.paragraphRange(for: item.range)
             guard ImageThumbnails.standaloneImageSource(
@@ -347,7 +408,9 @@ public enum MarkdownHighlighter {
             write([.paragraphStyle: theme.imageParagraphStyle], paragraph)
         }
         for token in TaskCheckboxes.tokens(in: text, styled: styled) {
-            var attributes = theme.checkboxTokenAttributes(checked: token.checked)
+            var attributes = source
+                ? theme.sourceCheckboxTokenAttributes(checked: token.checked)
+                : theme.checkboxTokenAttributes(checked: token.checked)
             let line = ns.paragraphRange(for: token.range)
             attributes[.link] = Self.toggleURL(at: token.range.location - line.location)
             write(attributes, token.range)
@@ -362,6 +425,10 @@ public enum MarkdownHighlighter {
             for region in [head, tail] where region.length > 0 {
                 write([.foregroundColor: theme.focusDimColor], region)
             }
+        }
+        // Source: frontmatter is plain dimmed text, Focus mode or not.
+        if source, let block = FrontmatterStyling.blockRange(in: text) {
+            write(theme.sourceFrontmatterAttributes, block)
         }
         // Marker hiding comes last so its .clear color survives focus dim.
         if let reveal {

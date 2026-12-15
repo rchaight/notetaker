@@ -300,7 +300,8 @@ enum ListIndentLayout {
                text.character(at: bracket.location + 2) == 0x5D { // ]
                 let checked = text.character(at: bracket.location + 1) != 0x20
                 attributed.addAttributes(
-                    theme.checkboxTokenAttributes(checked: checked),
+                    live ? theme.checkboxTokenAttributes(checked: checked)
+                        : theme.sourceCheckboxTokenAttributes(checked: checked),
                     range: NSRange(location: bracket.location, length: 3)
                 )
             }

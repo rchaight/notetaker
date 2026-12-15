@@ -417,7 +417,9 @@ struct ImageThumbnailTests {
 @MainActor struct ImageSpacingTests {
     @Test func standaloneImageLineReservesThumbnailRoom() {
         let storage = NSTextStorage(string: "before\n\n![shot](s.png)\n\nafter\n")
-        MarkdownHighlighter.highlight(storage)
+        // Live: Source draws no thumbnail and reserves no room for one.
+        let caret = NSRange(location: 0, length: 0)
+        MarkdownHighlighter.highlight(storage, reveal: RevealScope.at(caret, in: storage.string))
         let at = (storage.string as NSString).range(of: "![shot]").location
         let style = storage.attribute(.paragraphStyle, at: at, effectiveRange: nil) as? NSParagraphStyle
         #expect((style?.paragraphSpacing ?? 0) >= MarkdownTheme.imageThumbnailHeight)
