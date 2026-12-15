@@ -35,13 +35,36 @@ public enum DS {
     }
 
     public enum Typography {
-        public static var pageTitle: Font { .title2.weight(.semibold) }
-        public static var sheetTitle: Font { .headline }
-        public static var sectionHeader: Font { .subheadline.weight(.semibold) }
-        public static var rowTitle: Font { .body }
-        public static var rowTitleCompact: Font { .callout }
-        public static var rowMeta: Font { .caption }
-        public static var chip: Font { .caption2.weight(.semibold) }
-        public static var footnote: Font { .caption }
+        public static var pageTitle: Font {
+            .title2.weight(.semibold)
+        }
+
+        public static var sheetTitle: Font {
+            .headline
+        }
+
+        public static var sectionHeader: Font {
+            .subheadline.weight(.semibold)
+        }
+
+        public static var rowTitle: Font {
+            .body
+        }
+
+        public static var rowTitleCompact: Font {
+            .callout
+        }
+
+        public static var rowMeta: Font {
+            .caption
+        }
+
+        public static var chip: Font {
+            .caption2.weight(.semibold)
+        }
+
+        public static var footnote: Font {
+            .caption
+        }
     }
 }

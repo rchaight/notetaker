@@ -112,10 +112,24 @@ public extension DS {
             #endif
         }
 
-        public static var selectedFill: Color { Color.accentColor.opacity(0.18) }
-        public static var currentFill: Color { Color.accentColor.opacity(0.08) }
-        public static var dangerText: Color { Hue.red.chipText }
-        public static var warningText: Color { Hue.orange.chipText }
-        public static var successText: Color { Hue.green.chipText }
+        public static var selectedFill: Color {
+            Color.accentColor.opacity(0.18)
+        }
+
+        public static var currentFill: Color {
+            Color.accentColor.opacity(0.08)
+        }
+
+        public static var dangerText: Color {
+            Hue.red.chipText
+        }
+
+        public static var warningText: Color {
+            Hue.orange.chipText
+        }
+
+        public static var successText: Color {
+            Hue.green.chipText
+        }
     }
 }
