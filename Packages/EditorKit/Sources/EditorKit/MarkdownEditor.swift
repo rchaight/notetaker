@@ -1226,7 +1226,9 @@ struct EditorParseCache {
                 let source = view.string
                 var items: [NSMenuItem] = []
                 if onOpenWikilink != nil, let link = WikilinkHitTest.link(at: charIndex, in: source) {
-                    let name = link.target.isEmpty ? "Link" : "“\(link.target)”"
+                    // The note's title (or alias / heading), not the whole
+                    // folder path: a vault-relative target is too wide for a menu.
+                    let name = link.label.isEmpty ? "Link" : "“\(link.label)”"
                     let item = NSMenuItem(
                         title: "Open \(name)", action: #selector(openWikilinkFromMenu(_:)), keyEquivalent: ""
                     )
