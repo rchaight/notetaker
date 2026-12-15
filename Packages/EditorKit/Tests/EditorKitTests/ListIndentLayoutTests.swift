@@ -75,7 +75,7 @@ import Testing
         for text in nestings {
             let found = lines(text)
             #expect(found.map(\.depth) == [0, 1, 2], "\(text.debugDescription)")
-            #expect(found.allSatisfy(\.isMarkerLine))
+            #expect(found.map(\.isMarkerLine) == [true, true, true])
         }
     }
 
