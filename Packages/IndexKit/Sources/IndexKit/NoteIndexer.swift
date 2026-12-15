@@ -113,18 +113,18 @@ public struct NoteIndexer: Sendable {
             for tag in tags {
                 try NoteTagRecord(noteId: noteId, tag: tag).save(db)
             }
+            // Same transaction as the hash: a locked note's body is blanked
+            // atomically with the hash that stops it being re-indexed.
+            try IndexDatabase.writeFullText(
+                db, noteId: noteId, title: title, body: isLocked ? "" : document.body
+            )
         }
-        try database.updateFullText(
-            noteId: noteId, title: title, body: isLocked ? "" : document.body
-        )
         return true
     }
 
     public func remove(noteId: String) throws {
-        _ = try database.queue.write { db in
-            try NoteRecord.deleteOne(db, key: noteId)
-        }
         try database.queue.write { db in
+            _ = try NoteRecord.deleteOne(db, key: noteId)
             try db.execute(sql: "DELETE FROM noteFTS WHERE noteId = ?", arguments: [noteId])
         }
     }

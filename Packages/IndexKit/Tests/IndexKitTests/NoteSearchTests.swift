@@ -109,6 +109,27 @@ struct LockedChunkTests {
         #expect(try db.semanticSearch(query: query).isEmpty)
     }
 
+    /// The FTS body is written in the same transaction as the hash: after a
+    /// lock, the old plaintext is not searchable and the title still is.
+    @Test func lockingANoteBlanksItsKeywordBody() throws {
+        let (db, indexer) = try make()
+        try indexer.index(noteId: "n.md", contents: "# N\n\nsecret plaintext\n", modifiedAt: nil)
+        #expect(try db.searchNoteIds(matching: "plaintext") == ["n.md"])
+
+        try indexer.index(noteId: "n.md", contents: "---\nlocked: true\n---\nciphertext\n", modifiedAt: nil)
+        #expect(try db.searchNoteIds(matching: "plaintext").isEmpty)
+        #expect(try db.searchNoteIds(matching: "ciphertext").isEmpty)
+        #expect(try db.searchNoteIds(matching: "n") == ["n.md"])
+    }
+
+    @Test func removingANoteClearsItsKeywordRow() throws {
+        let (db, indexer) = try make()
+        try indexer.index(noteId: "gone.md", contents: "# Gone\n\nfarewell text\n", modifiedAt: nil)
+        try indexer.remove(noteId: "gone.md")
+        #expect(try db.searchNoteIds(matching: "farewell").isEmpty)
+        #expect(try db.searchNoteIds(matching: "gone").isEmpty)
+    }
+
     @Test func unlockedNoteIsStillReturned() throws {
         let (db, indexer) = try make()
         try indexer.index(noteId: "ok.md", contents: "# Ok\n\nvisible text\n", modifiedAt: nil)
