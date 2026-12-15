@@ -219,7 +219,7 @@ struct MeetingsView: View {
             if !discuss.isEmpty {
                 Section {
                     ForEach(discuss) { task in
-                        taskRow(task, accent: .accentColor)
+                        taskRow(task)
                     }
                 } header: {
                     Label("To Discuss (\(discuss.count))", systemImage: "bubble.left.and.bubble.right")
@@ -228,7 +228,7 @@ struct MeetingsView: View {
             if !delegated.isEmpty {
                 Section {
                     ForEach(delegated) { task in
-                        taskRow(task, accent: .blue)
+                        taskRow(task)
                     }
                 } header: {
                     Label("Delegated (\(delegated.count))", systemImage: "arrow.uturn.right")
@@ -237,7 +237,7 @@ struct MeetingsView: View {
             if !waiting.isEmpty {
                 Section {
                     ForEach(waiting) { task in
-                        taskRow(task, accent: .orange)
+                        taskRow(task)
                     }
                 } header: {
                     Label("Waiting On (\(waiting.count))", systemImage: "hourglass")
@@ -246,7 +246,7 @@ struct MeetingsView: View {
             if !followups.isEmpty {
                 Section {
                     ForEach(followups) { task in
-                        taskRow(task, accent: .blue)
+                        taskRow(task)
                     }
                 } header: {
                     Label("Follow-ups (\(followups.count))", systemImage: "arrow.uturn.left.circle")
@@ -256,7 +256,7 @@ struct MeetingsView: View {
                 Section {
                     DisclosureGroup(isExpanded: $laterExpanded) {
                         ForEach(later) { task in
-                            taskRow(task, accent: .secondary)
+                            taskRow(task)
                         }
                     } label: {
                         Label("Later (\(later.count))", systemImage: "tray")
@@ -269,32 +269,19 @@ struct MeetingsView: View {
                 Section {
                     DisclosureGroup(isExpanded: $historyExpanded) {
                         ForEach(discussed, id: \.day) { group in
-                            Text(group.day)
+                            Text(DueDateText.dayHeading(iso: group.day) ?? group.day)
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(.secondary)
                             ForEach(group.items) { item in
-                                HStack(spacing: 8) {
-                                    Button {
-                                        Task { await service.toggle(item) }
-                                    } label: {
-                                        Image(systemName: "checkmark.circle.fill")
-                                            .foregroundStyle(.green)
-                                    }
-                                    .buttonStyle(.plain)
-                                    .help("Reopen (back onto the agenda)")
-                                    Text(item.text)
-                                        .strikethrough()
-                                        .foregroundStyle(.secondary)
-                                    Spacer()
-                                    Button {
-                                        openNote(item.noteId, item.line)
-                                    } label: {
-                                        Image(systemName: "arrow.up.right.square")
-                                            .foregroundStyle(.tertiary)
-                                    }
-                                    .buttonStyle(.plain)
-                                    .help("Open in note")
-                                }
+                                TaskRow(
+                                    task: item,
+                                    style: .completed,
+                                    showsOpenInNoteButton: true,
+                                    actions: TaskRow.Actions(
+                                        toggle: { task in Task { await service.toggle(task) } },
+                                        openInNote: { openNote($0.noteId, $0.line) }
+                                    )
+                                )
                             }
                         }
                         if let logId = meetingLogId(person) {
@@ -328,58 +315,49 @@ struct MeetingsView: View {
         }
     }
 
-    private func taskRow(_ task: TaskRecord, accent: Color) -> some View {
-        HStack(spacing: 8) {
-            Button {
-                Task { await service.toggle(task) }
-            } label: {
-                Image(systemName: "circle")
-                    .foregroundStyle(accent)
-            }
-            .buttonStyle(.plain)
-            .help("Complete")
-            Text(task.text)
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    #if os(macOS)
-                        openWindow(id: "task-detail", value: task.id)
-                    #else
-                        detailTaskId = task.id
-                    #endif
+    private func taskRow(_ task: TaskRecord) -> some View {
+        TaskRow(
+            task: task,
+            style: .compact,
+            tint: DS.Palette.kind(task.kind).fill,
+            showsOpenInNoteButton: true,
+            menuExtras: AnyView(kindMenu(task)),
+            actions: TaskRow.Actions(
+                toggle: { task in Task { await service.toggle(task) } },
+                open: { openDetail($0) },
+                openInNote: { openNote($0.noteId, $0.line) },
+                reschedule: { task, due in Task { await service.reschedule(task, due: due) } }
+            )
+        )
+    }
+
+    private func openDetail(_ task: TaskRecord) {
+        #if os(macOS)
+            openWindow(id: "task-detail", value: task.id)
+        #else
+            detailTaskId = task.id
+        #endif
+    }
+
+    @ViewBuilder private func kindMenu(_ task: TaskRecord) -> some View {
+        Button("Mark as Task") {
+            Task {
+                await service.rewriteTaskLine(task) {
+                    TaskLineRewriter.settingKind($0, to: nil)
                 }
-            Spacer()
-            if let due = task.dueDate {
-                Text(due).font(.caption).foregroundStyle(.secondary)
             }
-            Button {
-                openNote(task.noteId, task.line)
-            } label: {
-                Image(systemName: "arrow.up.right.square")
-                    .foregroundStyle(.secondary)
-            }
-            .buttonStyle(.plain)
-            .help("Open in note")
         }
-        .contextMenu {
-            Button("Mark as Task") {
-                Task {
-                    await service.rewriteTaskLine(task) {
-                        TaskLineRewriter.settingKind($0, to: nil)
-                    }
+        Button("Mark as Waiting") {
+            Task {
+                await service.rewriteTaskLine(task) {
+                    TaskLineRewriter.settingKind($0, to: "waiting")
                 }
             }
-            Button("Mark as Waiting") {
-                Task {
-                    await service.rewriteTaskLine(task) {
-                        TaskLineRewriter.settingKind($0, to: "waiting")
-                    }
-                }
-            }
-            Button("Mark to Discuss") {
-                Task {
-                    await service.rewriteTaskLine(task) {
-                        TaskLineRewriter.settingKind($0, to: "discuss")
-                    }
+        }
+        Button("Mark to Discuss") {
+            Task {
+                await service.rewriteTaskLine(task) {
+                    TaskLineRewriter.settingKind($0, to: "discuss")
                 }
             }
         }

@@ -50,10 +50,6 @@ struct TodoView: View {
             }
         }
 
-        var textFont: Font {
-            self == .compact ? .callout : .body
-        }
-
         var showsMetaLine: Bool {
             self != .compact
         }
@@ -373,25 +369,24 @@ struct TodoView: View {
         case .list:
             taskList
         case .board:
-            TaskBoardView(
-                grouped: grouped,
-                subtaskProgress: subtaskProgress,
-                onComplete: { task in Task { await service.toggle(task) } },
-                onReschedule: { task, due in Task { await service.reschedule(task, due: due) } }
-            )
+            TaskBoardView(grouped: grouped, subtaskProgress: subtaskProgress, actions: alternateViewActions)
         case .agenda:
-            TaskAgendaView(
-                tasks: allFilteredTasks,
-                onComplete: { task in Task { await service.toggle(task) } },
-                onReschedule: { task, due in Task { await service.reschedule(task, due: due) } }
-            )
+            TaskAgendaView(tasks: allFilteredTasks, actions: alternateViewActions)
         case .matrix:
-            TaskMatrixView(tasks: allFilteredTasks) { task in
-                Task { await service.toggle(task) }
-            }
+            TaskMatrixView(tasks: allFilteredTasks, actions: alternateViewActions)
         case .log:
             logbook
         }
+    }
+
+    private var alternateViewActions: TaskRow.Actions {
+        TaskRow.Actions(
+            toggle: { task in Task { await service.toggle(task) } },
+            open: { openDetail($0) },
+            openInNote: { openNote($0.noteId, $0.line) },
+            reschedule: { task, due in Task { await service.reschedule(task, due: due) } },
+            delete: { deleteTasks([$0]) }
+        )
     }
 
     private var taskList: some View {
@@ -536,25 +531,17 @@ struct TodoView: View {
             .sorted { $0.key > $1.key }
         return List {
             ForEach(byDay, id: \.0) { day, tasks in
-                Section(day) {
+                Section(DueDateText.dayHeading(iso: day) ?? day) {
                     ForEach(tasks) { task in
-                        HStack(spacing: 10) {
-                            Button {
-                                Task { await service.toggle(task) }
-                            } label: {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .foregroundStyle(.green)
-                            }
-                            .buttonStyle(.plain)
-                            .help("Reopen")
-                            Text(task.text)
-                                .strikethrough()
-                                .foregroundStyle(.secondary)
-                            Spacer()
-                            Text(noteName(task.noteId))
-                                .font(.caption)
-                                .foregroundStyle(.tertiary)
-                        }
+                        TaskRow(
+                            task: task,
+                            style: .completed,
+                            noteName: noteName(task.noteId),
+                            actions: TaskRow.Actions(
+                                toggle: { task in Task { await service.toggle(task) } },
+                                openInNote: { openNote($0.noteId, $0.line) }
+                            )
+                        )
                     }
                 }
             }
@@ -673,132 +660,59 @@ struct TodoView: View {
     }
 
     private func subtaskRow(_ subtask: TaskRecord) -> some View {
-        HStack(spacing: 8) {
-            Button {
-                Task { await service.toggle(subtask) }
-            } label: {
-                Image(systemName: "circle")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            }
-            .buttonStyle(.plain)
-            .help("Complete subtask")
-            Text(displayText(subtask))
-                .font(.callout)
-                .foregroundStyle(subtask.text.isEmpty ? .tertiary : .secondary)
-                .italic(subtask.text.isEmpty)
-                .contentShape(Rectangle())
-                .onTapGesture { openDetail(subtask) }
-            Spacer()
-        }
+        TaskRow(
+            task: subtask,
+            style: .subtask,
+            actions: TaskRow.Actions(
+                toggle: { task in Task { await service.toggle(task) } },
+                open: { openDetail($0) }
+            )
+        )
         .padding(.leading, 34)
         .selectionDisabled(true)
     }
 
-    private func displayText(_ task: TaskRecord) -> String {
-        task.text.isEmpty ? "(untitled task)" : task.text
-    }
-
     private func row(_ task: TaskRecord) -> some View {
-        let completing = completingIds.contains(task.id)
         let selected = selectedTaskIds.contains(task.id)
-        return HStack(alignment: .firstTextBaseline, spacing: 10) {
-            if selectionMode {
-                Button {
-                    toggleSelection(task.id)
-                } label: {
-                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                        .font(.title3)
-                        .foregroundStyle(selected ? Color.accentColor : Color.secondary)
-                }
-                .buttonStyle(.plain)
-                .help(selected ? "Deselect" : "Select")
-            } else {
-                Button {
-                    completeWithFade(task)
-                } label: {
-                    Image(systemName: completing ? "checkmark.circle.fill" : "circle")
-                        .font(.title3)
-                        .foregroundStyle(completing ? Color.secondary : DS.Palette.priority(task.priority).fill)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Complete task")
-                .help("Complete task")
-                .disabled(completing)
-            }
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text(displayText(task))
-                    .font(density.textFont)
-                    .foregroundStyle(task.text.isEmpty ? .tertiary : .primary)
-                    .italic(task.text.isEmpty)
-                    .strikethrough(completing)
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        if selectionMode {
-                            toggleSelection(task.id)
-                        } else {
-                            openDetail(task)
-                        }
-                    }
-                    .help(selectionMode ? "Toggle selection" : "Open task details")
-                if density.showsMetaLine {
-                    metaLine(task)
-                }
-            }
-        }
-        .padding(.vertical, density.rowPadding)
-        .opacity(completing ? 0.45 : 1)
+        return TaskRow(
+            task: task,
+            style: .list,
+            labels: taskLabels[task.id] ?? [],
+            progress: subtaskProgress[task.id],
+            noteName: noteName(task.noteId),
+            isCompleting: completingIds.contains(task.id),
+            isSelected: selectionMode ? selected : nil,
+            usesCompactFont: density == .compact,
+            showsMeta: density.showsMetaLine,
+            verticalPadding: density.rowPadding,
+            menuExtras: AnyView(moveToProjectMenu(task)),
+            actions: TaskRow.Actions(
+                toggle: { completeWithFade($0) },
+                open: { openDetail($0) },
+                openInNote: { openNote($0.noteId, $0.line) },
+                reschedule: { task, due in Task { await service.reschedule(task, due: due) } },
+                delete: { deleteTasks([$0]) },
+                select: { toggleSelection($0.id) }
+            )
+        )
         .listRowBackground(
             selectionMode && selected ? DS.Colors.selectedFill : Color.clear
         )
-        .contextMenu {
-            Button("Open Details", systemImage: "rectangle.expand.vertical") {
-                openDetail(task)
-            }
-            Button("Open in Note", systemImage: "arrow.up.right.square") {
-                openNote(task.noteId, task.line)
-            }
-            Menu("Move to Project") {
-                ForEach(service.projects().filter { $0.id != task.noteId }, id: \.id) { project in
-                    Button(project.title) {
-                        Task { _ = await service.moveTask(task, toNote: project.id) }
-                    }
-                }
-                Divider()
-                if task.noteId != "Inbox.md" {
-                    Button("Inbox") {
-                        Task { _ = await service.moveTask(task, toNote: "Inbox.md") }
-                    }
+    }
+
+    private func moveToProjectMenu(_ task: TaskRecord) -> some View {
+        Menu("Move to Project") {
+            ForEach(service.projects().filter { $0.id != task.noteId }, id: \.id) { project in
+                Button(project.title) {
+                    Task { _ = await service.moveTask(task, toNote: project.id) }
                 }
             }
-            Button("Snooze to Tomorrow", systemImage: "moon.zzz") {
-                Task { await service.reschedule(task, due: Self.tomorrowISO()) }
+            Divider()
+            if task.noteId != "Inbox.md" {
+                Button("Inbox") {
+                    Task { _ = await service.moveTask(task, toNote: "Inbox.md") }
+                }
             }
-            Button("Delete Task", systemImage: "trash", role: .destructive) {
-                deleteTasks([task])
-            }
-        }
-        .swipeActions(edge: .leading, allowsFullSwipe: true) {
-            Button {
-                completeWithFade(task)
-            } label: {
-                Label("Complete", systemImage: "checkmark.circle.fill")
-            }
-            .tint(.green)
-        }
-        .swipeActions(edge: .trailing) {
-            Button(role: .destructive) {
-                deleteTasks([task])
-            } label: {
-                Label("Delete", systemImage: "trash")
-            }
-            Button {
-                Task { await service.reschedule(task, due: Self.tomorrowISO()) }
-            } label: {
-                Label("Tomorrow", systemImage: "moon.zzz")
-            }
-            .tint(.orange)
         }
     }
 
@@ -817,28 +731,6 @@ struct TodoView: View {
         formatter.dateFormat = "yyyy-MM-dd"
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: Date()) ?? Date()
         return formatter.string(from: tomorrow)
-    }
-
-    private func metaLine(_ task: TaskRecord) -> some View {
-        HStack(spacing: 8) {
-            if let due = task.dueDate {
-                Label(due, systemImage: "calendar")
-            }
-            if let start = task.startDate {
-                Label("from \(start)", systemImage: "hourglass")
-            }
-            PriorityChip(priority: task.priority)
-            LabelChips(labels: taskLabels[task.id] ?? [])
-            MeetingChip(assignee: task.assignee, kind: task.kind)
-            if let progress = subtaskProgress[task.id] {
-                Label("\(progress.done)/\(progress.total)", systemImage: "checklist")
-                    .foregroundStyle(progress.done == progress.total ? .green : .secondary)
-            }
-            Text(noteName(task.noteId))
-                .lineLimit(1)
-        }
-        .font(.caption)
-        .foregroundStyle(.secondary)
     }
 
     private func noteName(_ noteId: String) -> String {
