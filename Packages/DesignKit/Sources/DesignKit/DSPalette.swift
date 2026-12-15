@@ -25,7 +25,7 @@ public extension DS {
             }
         }
 
-        // (light text, light background, dark text, dark background)
+        /// (light text, light background, dark text, dark background)
         private var values: (UInt32, UInt32, UInt32, UInt32) {
             switch self {
             case .red: (0xC40A00, 0xFFE0DE, 0xFF7C75, 0x522625)
