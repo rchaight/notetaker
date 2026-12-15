@@ -57,7 +57,7 @@ public enum ListIndentation {
 }
 ```
 
-Pure; Foundation + MarkdownKit. How it finds structure (a parse via `MarkdownStyler`, or a line scan) is the builder's choice: the oracle tests decide. Columns count a tab as advancing to the next multiple of 4; every line the edit rewrites gets spaces only.
+Pure; Foundation + MarkdownKit. How it finds structure (a parse via `MarkdownStyler`, or a line scan) is the builder's choice: the oracle tests decide. Columns count a tab as advancing to the next multiple of 4; only an item's own marker line is normalised to spaces. Every other subtree line keeps its content byte for byte (a tab inside a fenced or indented code block is content) and only gains or loses the level's columns at the front; refuse when that cannot be done exactly. A line of a parsed table is never bulleted or re-indented by the plain-line policy. *(Amended 2026-12-15 after the E03 review.)*
 
 **Line classes**, decided for the line(s) the selection touches (the table check in the callers stays first and is unchanged):
 
@@ -108,7 +108,7 @@ The `insertNewline` case is unchanged (it already calls `newlineContinuation`).
 
 1. **Parser oracle** (`ListIndentationTests.swift`). For every list line of every fixture (flat bullets; `1.` / `10.` ordered; tasks; three levels; a 4-space-nested list; a tab-indented list; a loose list with blank lines between items; a list after a heading; a list after a paragraph; an item containing a fenced code block): `indent` either returns `.refused` or an edit after which `MarkdownStyler.styleRanges` shows (a) the item's depth is exactly one more, (b) the same number of `.listItem` and `.taskCheckbox` ranges as before, (c) no `.codeBlock` range that was not there before, (d) the item's subtree lines each one level deeper. `outdent` likewise with depth one less.
 2. **Refusal.** `indent` on the first item of a list, on a list's only item, and on a first child returns `.refused`; `outdent` on a depth-0 item at column 0 returns `.refused`. In each case the text is unchanged.
-3. **Content column.** `- a\n- b` + Tab on `b` → `- a\n  - b`. `1. a\n2. b` + Tab on `2.` → `1. a\n   2. b`. `10. a\n11. b` → four spaces. A second Tab on the now-nested only child → `.refused`.
+3. **Content column.** `- a\n- b` + Tab on `b` → `- a\n  - b`. `1. a\n2. b` + Tab on `2.` → `1. a\n   1. b`. `10. a\n11. b` → four spaces and `1. b`. (Amended 2026-12-15: an ordered item that becomes a first child restarts at 1, because CommonMark lets an ordered list interrupt a paragraph only when it starts at 1. The same applies on outdent to whichever sibling becomes a first child. Round trips are compared ignoring ordered digits.) A second Tab on the now-nested only child → `.refused`.
 4. **Subtree and round trip.** Indenting an item with two children moves all three lines; `outdent` after `indent` restores the original text byte for byte, for every non-refused case in acceptance 1 whose original used space indentation.
 5. **Return.** `- a\n  - ` with the caret on the empty nested item → `- a\n- `; again at column 0 → the marker is removed (today's behaviour); `- [ ] a\n  - [ ] ` → `- [ ] a\n- [ ] `.
 6. **Plain lines.** With `.listItem`: `text` → `- text`; a blank line → `- `; `   text` (3 spaces) → `- text`; the parse shows a list item and no code block in every case. With `.refuse`: `.refused`. A heading or quote line → `.refused`. A line inside a fenced block → `.notApplicable` for Tab.
