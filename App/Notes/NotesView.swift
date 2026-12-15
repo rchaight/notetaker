@@ -34,6 +34,7 @@ struct NotesView: View {
     let commands: ShellCommandBus
     /// Remembered globally (Obsidian's default); per-note memory is a
     /// deliberate non-goal for now.
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @AppStorage("editorMode") private var editorMode = EditorMode.live
     /// One-shot scroll target for Reading mode (line), consumed by the view.
     @State private var readingScrollLine: Int?
@@ -1476,7 +1477,7 @@ struct NotesView: View {
             }
         }
         .padding(16)
-        .frame(width: 260)
+        .sheetFrame(width: 260)
     }
 
     /// The display text between `[` and `](` in a link's full markdown
@@ -1813,6 +1814,14 @@ struct NotesView: View {
         }
     #endif
 
+    /// A stored per-mode size at the current system text size (spec ux-foundation/05).
+    /// Reading the environment here is what makes the editor follow a live change.
+    private func effectiveFontSize(_ stored: Double) -> CGFloat {
+        EditorTextScaling.effectiveSize(
+            stored: CGFloat(stored), bodySize: EditorTextScaling.bodySize(for: dynamicTypeSize)
+        )
+    }
+
     /// MarkdownEditor renders Source and Live Preview only (Reading swaps
     /// in ReadingView) — each uses its own mode's stored design/size.
     private var editorTheme: MarkdownTheme {
@@ -1820,7 +1829,7 @@ struct NotesView: View {
             ? (sourceFontDesign, sourceFontSize)
             : (editorFontDesign, editorFontSize)
         return .default.customized(
-            baseFontSize: CGFloat(size),
+            baseFontSize: effectiveFontSize(size),
             fontDesign: design,
             findHighlight: findHighlightColor,
             headingScale: CGFloat(headingScalePercent / 100)
@@ -1832,7 +1841,7 @@ struct NotesView: View {
     /// to the editor's and to the task list's.
     private var readingStyle: ReadingStyle {
         ReadingStyle(
-            baseFontSize: CGFloat(readingFontSize),
+            baseFontSize: effectiveFontSize(readingFontSize),
             fontDesign: Self.fontDesign(readingFontDesign),
             headingScale: CGFloat(headingScalePercent / 100),
             tagColor: { TaskChipStyle.labelColor($0) },

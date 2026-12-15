@@ -37,8 +37,10 @@ public struct ReadingStyle: Sendable {
     /// both modes.
     public static let headingScales: [CGFloat] = {
         #if canImport(UIKit)
-            // iPhone: H1 is 18 pt (a ratio, so it follows Dynamic Type), the rest bold body.
-            return [18 / systemBodySize, 1.0, 1.0, 1.0, 1.0, 1.0]
+            // iPhone: H1 is 18 pt at the 17 pt reference body size (a ratio, so it scales with
+            // the effective size). 17 is `EditorTextScaling.referenceBodySize`; ReadingKit cannot
+            // import EditorKit, so the two must stay in step.
+            return [18.0 / 17.0, 1.0, 1.0, 1.0, 1.0, 1.0]
         #else
             func ratio(_ style: SystemTextStyle) -> CGFloat {
                 systemFontSize(style) / systemBodySize

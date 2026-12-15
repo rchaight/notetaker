@@ -721,7 +721,7 @@ struct TodoView: View {
         }
         .padding(20)
         .sheetFrame(minWidth: 420)
-        .presentationDetents([.height(200)])
+        .presentationDetents([.medium, .large])
     }
 
     private func submitQuickAdd() {

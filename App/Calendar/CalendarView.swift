@@ -11,6 +11,8 @@ struct CalendarView: View {
 
     @AppStorage("calendarTabRange") private var rangeMode = "week"
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .callout) private var timeColumnWidth: CGFloat = 96
     @State private var anchor = Calendar.current.startOfDay(for: Date())
     @State private var days: [AgendaDay] = []
     @State private var access = CalendarService.accessState()
@@ -183,17 +185,23 @@ struct CalendarView: View {
     private func row(_ e: CalendarEvent, day: Date, now: Date) -> some View {
         let current = !e.allDay && e.start <= now && now < e.end
         let key = "\(e.id)|\(day.timeIntervalSince1970)"
+        let stacked = dynamicTypeSize.isAccessibilitySize
+        let time = Text(timeText(e))
+            .font(.callout)
+            .monospacedDigit()
+            .foregroundStyle(.secondary)
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 10) {
                 RoundedRectangle(cornerRadius: 1.5)
                     .fill(Color(hex: e.calendarColorHex) ?? .accentColor)
                     .frame(width: 3, height: 28)
-                Text(timeText(e))
-                    .font(.callout)
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-                    .frame(width: 96, alignment: .trailing)
+                if !stacked {
+                    time.frame(width: timeColumnWidth, alignment: .trailing)
+                }
                 VStack(alignment: .leading, spacing: 1) {
+                    if stacked {
+                        time
+                    }
                     Text(e.title)
                         .font(.body)
                         .strikethrough(e.status == .canceled)
@@ -216,7 +224,7 @@ struct CalendarView: View {
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
-                .padding(.leading, 119)
+                .padding(.leading, stacked ? 13 : timeColumnWidth + 23)
             }
         }
         .fontWeight(current ? .semibold : .regular)
