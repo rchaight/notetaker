@@ -153,9 +153,11 @@ struct TaskRow: View {
     }
 
     /// `.list` rows sit in a selectable `List` (Mac click-select, ⌘-click) and
-    /// `.card`/`.compact` rows are draggable, so there only the title is the
-    /// button: the rest of the row keeps selecting and starting drags, as the
-    /// title-only tap target did before TaskRow.
+    /// `.card`/`.compact` rows may be draggable at the call site (Board,
+    /// Agenda), so there only the title is the button: the rest of the row
+    /// keeps selecting and starting drags, as the title-only tap target did
+    /// before TaskRow. No width frame here: `.compact` rows share the HStack
+    /// with a `Spacer`, and `.card` gets its width from `CardChrome`.
     @ViewBuilder private var mainArea: some View {
         if !hasPrimaryAction {
             mainContent(titleButton: false)
@@ -163,7 +165,6 @@ struct TaskRow: View {
             RowButton(action: primary) { mainContent(titleButton: false) }
         } else {
             mainContent(titleButton: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
@@ -171,9 +172,10 @@ struct TaskRow: View {
         VStack(alignment: .leading, spacing: 3) {
             if titleButton {
                 Button(action: primary) {
-                    titleText.contentShape(Rectangle())
+                    titleText
                 }
                 .buttonStyle(.plain)
+                .help(isSelected != nil ? "Toggle selection" : "Open task details")
             } else {
                 titleText
             }
