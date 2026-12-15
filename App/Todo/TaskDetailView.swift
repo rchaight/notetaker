@@ -38,6 +38,9 @@ struct TaskDetailView: View {
     /// The task this window opened on has a `^id`/extras key and can no longer be found: show
     /// "Task Not Found" rather than adopting whatever now sits at its old position.
     @State private var taskLost = false
+    /// A Save is in flight: the buttons are disabled so a double tap cannot start a second
+    /// line write (which would fail on drift and raise a spurious alert) or a second dismiss.
+    @State private var saving = false
     @FocusState private var titleFocused: Bool
     @Environment(\.dismiss) private var dismiss
     #if os(iOS)
@@ -62,7 +65,7 @@ struct TaskDetailView: View {
                                     saveAndExit(task)
                                 }
                             }
-                            .disabled(task == nil || extrasStore.state == .loading)
+                            .disabled(task == nil || saving || extrasStore.state == .loading)
                         }
                     }
             }
@@ -170,9 +173,14 @@ struct TaskDetailView: View {
                 await adopt(found, keepingEdits: dirty)
             } else if current.blockId != nil || extrasKey != nil {
                 // It has an identity (and maybe extras under it) and is gone: never fall back to
-                // position, or the form would show, and Save would write to, another task.
-                taskLost = true
-                task = nil
+                // position, or the form would show, and Save would write to, another task. A
+                // dirty form stays as it is: its edits stay reachable, Save fails visibly (the
+                // exact raw line no longer exists) and never writes extras, and the form follows
+                // the task again if its `^id` reappears (a cut-and-paste across a sync).
+                if !dirty {
+                    taskLost = true
+                    task = nil
+                }
             } else if !dirty {
                 await adoptByPosition()
             }
@@ -482,11 +490,18 @@ struct TaskDetailView: View {
             }
             Spacer()
             Button("Cancel", role: .cancel) { dismiss() }
-            Button("Save") { Task { await saveAll(task) } }
-                .disabled(extrasStore.state == .loading)
+            Button("Save") {
+                guard !saving else { return }
+                saving = true
+                Task {
+                    await saveAll(task)
+                    saving = false
+                }
+            }
+            .disabled(saving || extrasStore.state == .loading)
             Button("Save & Exit") { saveAndExit(task) }
                 .buttonStyle(.borderedProminent)
-                .disabled(extrasStore.state == .loading)
+                .disabled(saving || extrasStore.state == .loading)
         }
         .padding(12)
         .background(.bar)
@@ -518,7 +533,10 @@ struct TaskDetailView: View {
     /// offline save is reported instead of silently dropping the description. Nothing is
     /// dismissed when the line could not be written, so the edits stay on screen.
     private func saveAndExit(_ task: TaskRecord) {
+        guard !saving else { return }
+        saving = true
         Task {
+            defer { saving = false }
             guard let newRaw = await saveLine(task) else {
                 saveFailed()
                 return
