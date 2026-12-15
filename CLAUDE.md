@@ -31,6 +31,7 @@ Packages:
 - `Packages/ConversionKit` — import pipeline (Vision/Speech native paths; Docling via File-Parser on macOS).
 - `Packages/AIKit` — `AIProvider` protocol: FoundationModels | Ollama | None. Private/on-device by default.
 - `Packages/SecurityKit` — app lock (LocalAuthentication), per-note locking, Keychain.
+- `Packages/DesignKit` — design tokens (`DS`: type roles, spacing, radii, semantic colours, priority / ?kind / label palettes with AA-contrast chip colours), `ChipView`, `IconButton`, `UndoCenter`/`UndoToast`. SwiftUI-only leaf: no I/O, no other package deps; the app, EditorKit and the widget import it.
 - `Packages/AppIntentsKit` — App Intents (Add Task / Create Note) feeding Siri/Shortcuts/widgets.
 - `Packages/MCPKit` + the `notetaker-mcp` target (macOS only) — bundled read-only stdio MCP server (Claude Code/Desktop) over the vault + GRDB index, with scan fallback and locked-note redaction, + opt-in calendar snapshot tools (`calendar_agenda`, `calendar_list`; the app writes `Index/calendar-snapshot.json` only while Settings › Calendar sharing is on).
 - `Packages/RemoteServer` → the `notetaker-remote` binary (Linux, container-hosted, never shipped in the .app): read-only HTTP MCP server over a pushed replica of the vault, plus the OAuth authorization server (Google login, one allowlisted account, pre-registered client). Opt-in remote vault for claude.ai; see "Remote vault" below.

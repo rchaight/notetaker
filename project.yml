@@ -27,6 +27,7 @@ packages:
   SecurityKit: { path: Packages/SecurityKit }
   AppIntentsKit: { path: Packages/AppIntentsKit }
   MCPKit: { path: Packages/MCPKit }
+  DesignKit: { path: Packages/DesignKit }
 targets:
   # Read-only MCP server Claude Code/Desktop spawn over stdio. macOS only —
   # iOS can't host a spawnable CLI — and bundled inside Notetaker.app so a
@@ -50,6 +51,9 @@ targets:
     sources:
       - Widgets
       - Shared
+    dependencies:
+      - package: DesignKit
+      - package: TaskEngine
     info:
       path: Widgets/Info.plist
       properties:
@@ -101,6 +105,7 @@ targets:
       - package: ProofKit
       - package: SecurityKit
       - package: AppIntentsKit
+      - package: DesignKit
     info:
       path: App/Info.plist
       properties:

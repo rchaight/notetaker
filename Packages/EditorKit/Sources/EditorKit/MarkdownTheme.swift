@@ -1,3 +1,4 @@
+import DesignKit
 import Foundation
 import MarkdownKit
 
@@ -281,7 +282,7 @@ public struct MarkdownTheme: @unchecked Sendable {
             ]
         case .mention:
             [
-                .foregroundColor: PlatformColor.systemIndigo,
+                .foregroundColor: DS.Hue.indigo.platformChipText,
                 .font: designedFont(size: baseFontSize * 0.88, bold: true),
             ]
         case let .kindToken(kind):
@@ -304,19 +305,8 @@ public struct MarkdownTheme: @unchecked Sendable {
     }
 
     static func kindColor(_ kind: String) -> PlatformColor {
-        switch kind {
-        case "waiting": .systemOrange
-        case "next": .systemGreen
-        case "someday": .systemGray
-        case "followup": .systemBlue
-        default: .systemTeal
-        }
+        DS.Palette.kind(kind).platformChipText
     }
-
-    static let tagPalette: [PlatformColor] = [
-        .systemBlue, .systemGreen, .systemOrange, .systemPurple,
-        .systemPink, .systemTeal, .systemIndigo, .systemBrown,
-    ]
 
     /// Overrides cached briefly: attributes(for:) runs per tag per restyle.
     private nonisolated(unsafe) static var overrideCache:
@@ -332,11 +322,7 @@ public struct MarkdownTheme: @unchecked Sendable {
             overrides = (try? JSONDecoder().decode([String: Int].self, from: Data(raw.utf8))) ?? [:]
             overrideCache = (overrides, now)
         }
-        if let index = overrides[name], tagPalette.indices.contains(index) {
-            return tagPalette[index]
-        }
-        let folded = name.unicodeScalars.reduce(5381) { ($0 << 5) &+ $0 &+ Int($1.value) }
-        return tagPalette[abs(folded) % tagPalette.count]
+        return DS.Palette.labelHue(for: name, override: overrides[name]).platformChipText
     }
 
     /// Marker-pen tint for `==highlight==` runs; translucent so it adapts to

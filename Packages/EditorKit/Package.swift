@@ -6,11 +6,12 @@ let package = Package(
     platforms: [.macOS("26.0"), .iOS("26.0")],
     products: [.library(name: "EditorKit", targets: ["EditorKit"])],
     dependencies: [
+        .package(path: "../DesignKit"),
         .package(path: "../MarkdownKit"),
         .package(path: "../TaskEngine"),
     ],
     targets: [
-        .target(name: "EditorKit", dependencies: ["MarkdownKit", "TaskEngine"]),
+        .target(name: "EditorKit", dependencies: ["DesignKit", "MarkdownKit", "TaskEngine"]),
         .testTarget(name: "EditorKitTests", dependencies: ["EditorKit"]),
     ]
 )

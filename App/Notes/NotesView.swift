@@ -3,6 +3,7 @@ import AIKit
     import AppKit
 #endif
 import ConversionKit
+import DesignKit
 import EditorKit
 import IndexKit
 import MarkdownKit
@@ -864,7 +865,7 @@ struct NotesView: View {
             .font(.callout)
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
-            .background(Color.headerBackground, in: RoundedRectangle(cornerRadius: 8))
+            .background(DS.Colors.surfaceHeader, in: RoundedRectangle(cornerRadius: 8))
             .padding(.horizontal, 8)
             .padding(.bottom, 4)
         }
@@ -928,7 +929,7 @@ struct NotesView: View {
             .font(.callout)
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
-            .background(Color.headerBackground, in: RoundedRectangle(cornerRadius: 8))
+            .background(DS.Colors.surfaceHeader, in: RoundedRectangle(cornerRadius: 8))
             .padding(.horizontal, 8)
             .padding(.bottom, 4)
         } else if let failure = model.trashFailure {
@@ -1010,7 +1011,7 @@ struct NotesView: View {
                 titleRow
                 toolRow
             }
-            .background(Color.headerBackground)
+            .background(DS.Colors.surfaceHeader)
         }
 
         private var titleRow: some View {
@@ -1132,7 +1133,7 @@ struct NotesView: View {
                 Divider().frame(height: 18)
                 noteActionBar
             }
-            .background(Color.headerBackground)
+            .background(DS.Colors.surfaceHeader)
         }
     #endif
 
@@ -1640,7 +1641,7 @@ struct NotesView: View {
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
-                    .glassEffect(.regular, in: .capsule)
+                    .dsFloatingGlass()
                     .padding(12)
             }
             // The detail pane's .toolbar/.navigationTitle render as a
@@ -2334,7 +2335,7 @@ struct NotesView: View {
         }
         .contentShape(Rectangle())
         .listRowBackground(
-            selectedTag == tag ? Color.accentColor.opacity(0.18) : Color.clear
+            selectedTag == tag ? DS.Colors.selectedFill : Color.clear
         )
         .selectionDisabled(true)
         .onTapGesture {
@@ -2705,7 +2706,7 @@ struct NotesView: View {
         })
         .listRowBackground(
             !selectable && sectionHighlight == section + "|" + note.id
-                ? Color.accentColor.opacity(0.22)
+                ? DS.Colors.selectedFill
                 : Color.clear
         )
     }

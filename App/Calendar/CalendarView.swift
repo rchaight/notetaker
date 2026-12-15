@@ -1,4 +1,5 @@
 import CalendarKit
+import DesignKit
 import EventKit
 import SwiftUI
 
@@ -89,7 +90,7 @@ struct CalendarView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
-        .background(Color.headerBackground)
+        .background(DS.Colors.surfaceHeader)
     }
 
     private var titleText: String {
@@ -225,7 +226,7 @@ struct CalendarView: View {
                 expanded.remove(key)
             }
         }
-        .listRowBackground(current ? Color.accentColor.opacity(0.08) : Color.clear)
+        .listRowBackground(current ? DS.Colors.currentFill : Color.clear)
     }
 
     private func accountSuffix(_ e: CalendarEvent) -> String {
