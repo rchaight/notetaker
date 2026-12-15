@@ -10,10 +10,20 @@ struct EditorStatsChip: View {
 
     @State private var label = ""
     @State private var countedNoteID: String?
+    /// True from a note change until the first text change after it: the
+    /// model sets the id, then awaits the file read, then sets the text.
+    @State private var awaitingLoad = false
 
     private struct Key: Equatable {
         let noteID: String?
-        let length: Int
+        let text: String
+    }
+
+    /// Whether this count should wait out the typing debounce. Pure.
+    nonisolated static func shouldDebounce(
+        noteChanged: Bool, awaitingLoad: Bool, hasLabel: Bool
+    ) -> Bool {
+        hasLabel && !noteChanged && !awaitingLoad
     }
 
     var body: some View {
@@ -24,9 +34,22 @@ struct EditorStatsChip: View {
             .padding(.vertical, 5)
             .dsFloatingGlass()
             .padding(12)
-            .task(id: Key(noteID: noteID, length: text.utf16.count)) {
-                // First show for a note: no delay. After that: debounce.
-                if !label.isEmpty, countedNoteID == noteID {
+            // Hidden, not removed: this view owns the task below.
+            .opacity(label.isEmpty ? 0 : 1)
+            .task(id: Key(noteID: noteID, text: text)) {
+                // Flags change before the first suspension, so a cancelled
+                // task cannot bring the delay back for a note switch.
+                let noteChanged = countedNoteID != noteID
+                let debounce = Self.shouldDebounce(
+                    noteChanged: noteChanged, awaitingLoad: awaitingLoad, hasLabel: !label.isEmpty
+                )
+                if noteChanged {
+                    countedNoteID = noteID
+                    awaitingLoad = true
+                } else {
+                    awaitingLoad = false
+                }
+                if debounce {
                     try? await Task.sleep(for: .milliseconds(300))
                     if Task.isCancelled {
                         return
@@ -40,7 +63,6 @@ struct EditorStatsChip: View {
                     return
                 }
                 label = result
-                countedNoteID = noteID
             }
     }
 

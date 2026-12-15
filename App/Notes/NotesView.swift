@@ -192,6 +192,16 @@ struct NotesView: View {
             }
             .onAppear { publishCommandState() }
             .onDisappear { commands.publish(\.notesTabVisible, false) }
+            // Editor completion pools live on this always-mounted root, not on
+            // the sidebar (covered on iPhone, collapsible on Mac), and run
+            // only here, never in a body pass (spec E02).
+            .onChange(of: model.notes, initial: true) {
+                linkCandidates = model.notes.map(noteTitle)
+            }
+            .task(id: indexService.tasksVersion) {
+                tagCandidates = indexService.noteTags().map(\.tag)
+                mentionCandidates = indexService.allAssignees()
+            }
             .onChange(of: model.selectedID) { publishCommandState() }
             .onChange(of: model.lockedPlaceholder) { publishCommandState() }
             .onChange(of: editorMode) { publishCommandState() }
@@ -766,13 +776,8 @@ struct NotesView: View {
                 listSelection = model.selectedID
             }
         }
-        .onChange(of: model.notes, initial: true) {
-            linkCandidates = model.notes.map(noteTitle)
-        }
         .task(id: indexService.tasksVersion) {
             allTags = indexService.noteTags()
-            tagCandidates = allTags.map(\.tag)
-            mentionCandidates = indexService.allAssignees()
             pinnedIds = indexService.pinnedNoteIds()
             bookmarkedIds = indexService.bookmarkedNoteIds()
             favoriteIds = indexService.favoriteNoteIds()
