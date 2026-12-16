@@ -543,7 +543,9 @@ final class VaultIndexService {
             + line + "\n"
         do {
             try await store.writeString(updated, to: inbox)
-            try indexer.index(noteId: "Inbox.md", contents: updated, modifiedAt: nil)
+            // Saved is saved: an index error here must not read as "not added" (a retry would
+            // add the task twice). The next scan catches up.
+            try? indexer.index(noteId: "Inbox.md", contents: updated, modifiedAt: nil)
             knownMTimes["Inbox.md"] = nil
             tasksVersion += 1
             onNoteMutated?("Inbox.md")
@@ -836,7 +838,7 @@ final class VaultIndexService {
         let updated = (contents.hasSuffix("\n") ? contents : contents + "\n") + line + "\n"
         do {
             try await store.writeString(updated, to: url)
-            try indexer.index(noteId: noteId, contents: updated, modifiedAt: nil)
+            try? indexer.index(noteId: noteId, contents: updated, modifiedAt: nil)
             knownMTimes[noteId] = nil
             tasksVersion += 1
             onNoteMutated?(noteId)
