@@ -501,6 +501,18 @@ public enum MarkdownHighlighter {
         return Int(url.lastPathComponent)
     }
 
+    /// The token a click on a checkbox-toggle link means. `index`, the
+    /// character the click was reported at, decides; `pointer` (where the
+    /// last mouse event was) is asked only when no token is there, because
+    /// the last mouse event need not be this click: an accessibility press
+    /// has none of its own, and another task's line fits the link as well.
+    static func toggleRange(
+        for url: URL, clickedAt index: Int, orPointer pointer: () -> Int?, in text: String
+    ) -> NSRange? {
+        toggleRange(for: url, at: index, in: text)
+            ?? pointer().flatMap { toggleRange(for: url, at: $0, in: text) }
+    }
+
     /// The `[ ]` token a checkbox-toggle link means, for a click at `index`
     /// (any position on the token's line); nil when no token is there.
     static func toggleRange(for url: URL, at index: Int, in text: String) -> NSRange? {
