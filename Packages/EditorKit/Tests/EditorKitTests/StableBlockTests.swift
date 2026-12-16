@@ -214,8 +214,11 @@ import Testing
 
     @Test func sourceModeLeavesFrontmatterPlain() {
         let storage = sourceMode(note)
-        let value = range(of: "Example Note", in: note).location
-        #expect(font(storage, at: value)?.fontName != theme.frontmatterFont.fontName)
+        for needle in ["title", "Example Note", "status"] {
+            let offset = range(of: needle, in: note).location
+            #expect(font(storage, at: offset) == theme.baseFont)
+            #expect(color(storage, at: offset) == theme.focusDimColor)
+        }
     }
 
     @Test func aNoteWithoutFrontmatterIsUnaffected() {

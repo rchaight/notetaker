@@ -297,6 +297,41 @@ public struct MarkdownTheme: @unchecked Sendable {
         }
     }
 
+    // MARK: - Source
+
+    /// Source: weight, slant and foreground colour only, always at
+    /// `baseFontSize` in the theme's design, so a monospaced font lines up.
+    public func sourceAttributes(for kind: MarkdownElementKind) -> [NSAttributedString.Key: Any] {
+        switch kind {
+        case .heading, .strong:
+            [.font: designedFont(size: baseFontSize, bold: true)]
+        case .emphasis:
+            [.font: italicFont]
+        case .strikethrough, .blockQuote, .taskCheckbox(checked: true):
+            [.foregroundColor: secondaryColor]
+        case .link, .wikilink:
+            [.foregroundColor: accentColor]
+        case let .tag(name):
+            [.foregroundColor: Self.tagColor(name)]
+        case .mention:
+            [.foregroundColor: Self.mentionColor]
+        case let .kindToken(kind):
+            [.foregroundColor: Self.kindColor(kind)]
+        case .inlineCode, .codeBlock, .highlightMark, .listItem, .taskCheckbox, .thematicBreak, .table, .image:
+            [:]
+        }
+    }
+
+    /// Source's clickable "[ ]" / "[x]": the characters as typed, in colour.
+    public func sourceCheckboxTokenAttributes(checked: Bool) -> [NSAttributedString.Key: Any] {
+        [.foregroundColor: checked ? secondaryColor : accentColor]
+    }
+
+    /// Source's frontmatter block, fences included: plain and dimmed.
+    public var sourceFrontmatterAttributes: [NSAttributedString.Key: Any] {
+        [.font: baseFont, .foregroundColor: focusDimColor]
+    }
+
     /// The chip fragment sizes pills from these metrics so the pill hugs
     /// the glyphs evenly instead of filling the line box.
     public var tagChipFont: PlatformFont {
@@ -375,16 +410,12 @@ public struct MarkdownTheme: @unchecked Sendable {
         return style
     }
 
-    /// Display indentation for nested list/task lines: the file keeps its
-    /// 2-space nesting, the editor renders each level with a real indent
-    /// so subtasks read as children (user request). Wrapped lines align
-    /// past the bullet.
-    public func listIndentStyle(level: Int) -> NSParagraphStyle {
-        let style = NSMutableParagraphStyle()
-        let indent = CGFloat(level) * 22
-        style.firstLineHeadIndent = indent
-        style.headIndent = indent + 22
-        return style
+    /// Live Preview's indent per list nesting level (`ListIndentLayout`):
+    /// 22 pt at the default text size, scaling with zoom and Dynamic Type,
+    /// so subtasks read as children (user request) however the file
+    /// spells its nesting.
+    public var listLevelIndent: CGFloat {
+        (22 * baseFontSize / EditorFontPreferences.defaultSize).rounded()
     }
 
     /// Indents quote text clear of the drawn accent bar.

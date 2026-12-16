@@ -85,4 +85,24 @@ struct WikilinkHitTestTests {
         #expect(link.isEmbed)
         #expect(link.range == NSRange(location: 0, length: 9))
     }
+
+    /// A real note (2026-12-15): a heading line, then a vault-relative link
+    /// with spaces, an em dash and dots. Right-click anywhere on the link
+    /// must find it, and the menu names the note by its title.
+    @Test func vaultPathLinkWithEmDashIsFound() throws {
+        let source = "# 7:00 AM–9:00 AM — Focus time\n"
+            + "Brief: [[raw/Transcriptions/Briefs/Focus time — 2026-12-15 07.00.brief]]\n"
+        let ns = source as NSString
+        let open = ns.range(of: "[[")
+        let close = ns.range(of: "]]")
+        for index in [open.location, ns.range(of: "Briefs").location, ns.range(of: "—", options: .backwards).location,
+                      close.location + 1] {
+            let link = try #require(WikilinkHitTest.link(at: index, in: source), "index \(index)")
+            #expect(link.target == "raw/Transcriptions/Briefs/Focus time — 2026-12-15 07.00.brief")
+            #expect(link.label == "Focus time — 2026-12-15 07.00.brief")
+            #expect(link.range == NSRange(location: open.location, length: NSMaxRange(close) - open.location))
+        }
+        #expect(WikilinkHitTest.link(at: ns.range(of: "Brief:").location, in: source) == nil)
+        #expect(WikilinkHitTest.link(at: ns.range(of: "Focus time").location, in: source) == nil, "the heading")
+    }
 }
