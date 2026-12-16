@@ -185,6 +185,8 @@ import UniformTypeIdentifiers
             textLayoutManager?.textViewportLayoutController.layoutViewport()
             guard let after = caretRect() else { return }
             let y = origin + after.minY - before.minY
+            // A point or two is the line's own new font, not the page moving.
+            guard abs(y - origin) >= 4 else { return }
             placeShift += y - origin
             scrollPage(clip, to: y)
         }
