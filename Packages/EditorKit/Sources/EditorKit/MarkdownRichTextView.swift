@@ -43,6 +43,32 @@ import UniformTypeIdentifiers
             return max(16, ((viewWidth - maxTextWidth) / 2).rounded(.down))
         }
 
+        /// The items a right-click at a character index puts above the
+        /// standard context menu (the editor's Open Link / Open “Note”).
+        /// Set by `MarkdownEditor`; nil or an empty result = standard menu.
+        var linkMenuItems: ((Int, NSTextView) -> [NSMenuItem])?
+
+        /// Right-click: the standard menu, with the link items on top. The
+        /// index comes from `characterIndexForInsertion(at:)`, the lookup the
+        /// ⌘-click wikilink monitor uses, so both find the same link. The
+        /// menu is copied before items go in: AppKit may hand back a shared
+        /// menu, and items must not pile up across right-clicks.
+        override public func menu(for event: NSEvent) -> NSMenu? {
+            let standard = super.menu(for: event)
+            let point = convert(event.locationInWindow, from: nil)
+            guard let linkMenuItems, bounds.contains(point) else { return standard }
+            let items = linkMenuItems(characterIndexForInsertion(at: point), self)
+            guard !items.isEmpty else { return standard }
+            let menu = (standard?.copy() as? NSMenu) ?? NSMenu()
+            for (position, item) in items.enumerated() {
+                menu.insertItem(item, at: position)
+            }
+            if menu.items.count > items.count {
+                menu.insertItem(.separator(), at: items.count)
+            }
+            return menu
+        }
+
         override public func setFrameSize(_ newSize: NSSize) {
             super.setFrameSize(newSize)
             // With no cap the inset is whatever the owner set (the editor
@@ -263,6 +289,23 @@ import UniformTypeIdentifiers
     public final class MarkdownUITextView: UITextView {
         /// nil = image import off (the default until the app wires it).
         public var importAttachments: (([AttachmentDrop]) async -> [String])?
+        /// Shift-Tab from a hardware keyboard; the editor wires it to the
+        /// structure-aware outdent.
+        public var onOutdent: (@MainActor () -> Void)?
+
+        override public var keyCommands: [UIKeyCommand]? {
+            var commands = super.keyCommands ?? []
+            let outdent = UIKeyCommand(
+                input: "\t", modifierFlags: .shift, action: #selector(outdentFromKeyboard)
+            )
+            outdent.wantsPriorityOverSystemBehavior = true
+            commands.append(outdent)
+            return commands
+        }
+
+        @objc private func outdentFromKeyboard() {
+            onOutdent?()
+        }
 
         // MARK: - Paste decision ladder
 
