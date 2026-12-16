@@ -1,0 +1,284 @@
+== 25 live middle returns clipH=642 caret@300
+== 25 live middle enclose clipH=642 caret@300
+ `: MOVED BOUNCE above 218>240 below 382>nil>412 clip 2738>2337 height 6164>5996>6035 fontBelow text>CODE
+ RET: BOUNCE above 240 below 412>nil>412 clip 2337 height 6035 fontBelow CODE
+ BACK: BOUNCE above 240 below 412>nil>412 clip 2337 height 6035 fontBelow CODE
+ BACK: MOVED BOUNCE above 240>nil>240 below 412>nil>404 clip 2337 height 6035>5469 fontBelow CODE>text
+== 25 live middle plain clipH=642 caret@300
+== 25 live middle bullets clipH=642 caret@300
+== 25 live middle bold clipH=642 caret@300
+== 25 live middle code clipH=642 caret@300
+== 25 live middle fence clipH=642 caret@300
+ `: MOVED BOUNCE above 218>240 below 414>nil>442 clip 2738>2337 height 6196>5816>6044 fontBelow text>CODE
+ `: MOVED BOUNCE above 240>nil>240 below 457>nil>450 clip 2337 height 6059>5430 fontBelow CODE>text
+== 25 live middle heading clipH=642 caret@300
+== 25 live middle quote clipH=642 caret@300
+== 25 live middle rule clipH=642 caret@300
+== 25 live middle table clipH=642 caret@300
+== 25 live middle task clipH=642 caret@300
+== 25 live middle link clipH=642 caret@300
+== 25 live bottom returns clipH=642 caret@612
+ RET: MOVED above 530>212 below 726>424 clip 2426>2744 height 6196>6212 fontBelow text
+== 25 live bottom enclose clipH=642 caret@612
+ `: MOVED BOUNCE above 530>nil>124 below 694>nil>296 clip 2426 height 6164>5792 fontBelow text>CODE
+ RET: BOUNCE above 124 below 296>nil>296 clip 2426 height 5792 fontBelow CODE
+ BACK: BOUNCE above 124 below 296>nil>296 clip 2426 height 5792 fontBelow CODE
+ BACK: MOVED BOUNCE above 124>nil>124 below 296>nil>288 clip 2426 height 5792>5286 fontBelow CODE>text
+== 25 live bottom plain clipH=642 caret@612
+== 25 live bottom bullets clipH=642 caret@612
+ RET: MOVED above 530>212 below 726>424 clip 2426>2744 height 6196>6212 fontBelow text
+== 25 live bottom bold clipH=642 caret@612
+== 25 live bottom code clipH=642 caret@612
+== 25 live bottom fence clipH=642 caret@612
+ `: MOVED BOUNCE above 530>nil>124 below 726>nil>326 clip 2426 height 6196>6148 fontBelow text>CODE
+ `: MOVED BOUNCE above 124>nil>124 below 341>nil>334 clip 2426 height 6163>5351 fontBelow CODE>text
+== 25 live bottom heading clipH=642 caret@612
+== 25 live bottom quote clipH=642 caret@612
+== 25 live bottom rule clipH=642 caret@612
+ RET: MOVED above 530>212 below 726>424 clip 2426>2744 height 6196>6212 fontBelow text
+== 25 live bottom table clipH=642 caret@612
+ RET: MOVED above 530>212 below 726>424 clip 2426>2744 height 6196>6212 fontBelow text
+== 25 live bottom task clipH=642 caret@612
+== 25 live bottom link clipH=642 caret@612
+== 25 source middle returns clipH=642 caret@300
+== 25 source middle enclose clipH=642 caret@300
+ `: MOVED BOUNCE above 220>111 below 380>nil>271 clip 3092>3498 height 6910>7354>7063 fontBelow text
+ RET: BOUNCE above 111 below 271>nil>287 clip 3498 height 7063>7079 fontBelow text
+ BACK: BOUNCE above 111 below 287>nil>271 clip 3498 height 7079>7063 fontBelow text
+ BACK: MOVED BOUNCE above 111>nil>111 below 271>nil>271 clip 3498 height 7063 fontBelow text
+== 25 source middle plain clipH=642 caret@300
+== 25 source middle bullets clipH=642 caret@300
+== 25 source middle bold clipH=642 caret@300
+== 25 source middle code clipH=642 caret@300
+== 25 source middle fence clipH=642 caret@300
+ `: MOVED BOUNCE above 220>111 below 412>nil>303 clip 3092>3498 height 6942>7104>7443 fontBelow text
+ `: MOVED BOUNCE above 111>nil>111 below 335>nil>335 clip 3498 height 7475>7448 fontBelow text
+== 25 source middle heading clipH=642 caret@300
+== 25 source middle quote clipH=642 caret@300
+== 25 source middle rule clipH=642 caret@300
+== 25 source middle table clipH=642 caret@300
+== 25 source middle task clipH=642 caret@300
+== 25 source middle link clipH=642 caret@300
+== 25 source bottom returns clipH=642 caret@612
+ RET: MOVED above 532>214 below 724>422 clip 2780>3098 height 6942>6958 fontBelow text
+== 25 source bottom enclose clipH=642 caret@612
+ `: MOVED BOUNCE above 532>111 below 692>nil>271 clip 2780>3498 height 6910>7354>7063 fontBelow text
+ RET: BOUNCE above 111 below 271>nil>287 clip 3498 height 7063>7079 fontBelow text
+ BACK: BOUNCE above 111 below 287>nil>271 clip 3498 height 7079>7063 fontBelow text
+ BACK: MOVED BOUNCE above 111>nil>111 below 271>nil>271 clip 3498 height 7063 fontBelow text
+== 25 source bottom plain clipH=642 caret@612
+== 25 source bottom bullets clipH=642 caret@612
+ RET: MOVED above 532>214 below 724>422 clip 2780>3098 height 6942>6958 fontBelow text
+== 25 source bottom bold clipH=642 caret@612
+== 25 source bottom code clipH=642 caret@612
+== 25 source bottom fence clipH=642 caret@612
+ `: MOVED BOUNCE above 532>111 below 724>nil>303 clip 2780>3498 height 6942>7104>7443 fontBelow text
+ `: MOVED BOUNCE above 111>nil>111 below 335>nil>335 clip 3498 height 7475>7448 fontBelow text
+== 25 source bottom heading clipH=642 caret@612
+ RET: MOVED above 532>214 below 724>422 clip 2780>3098 height 6942>6958 fontBelow text
+== 25 source bottom quote clipH=642 caret@612
+ RET: MOVED above 532>214 below 724>422 clip 2780>3098 height 6942>6958 fontBelow text
+== 25 source bottom rule clipH=642 caret@612
+ RET: MOVED above 532>214 below 724>422 clip 2780>3098 height 6942>6958 fontBelow text
+== 25 source bottom table clipH=642 caret@612
+ RET: MOVED above 532>214 below 724>422 clip 2780>3098 height 6942>6958 fontBelow text
+== 25 source bottom task clipH=642 caret@612
+== 25 source bottom link clipH=642 caret@612
+== 70 live middle returns clipH=642 caret@300
+ RET: BOUNCE above 218 below 414>428>430 clip 8304 height 17089>17103>17105 fontBelow text
+ a: BOUNCE above 218 below 430>428>430 clip 8304 height 17105>17103>17105 fontBelow text
+ b: BOUNCE above 218 below 446>444>446 clip 8304 height 17121>17119>17121 fontBelow text
+ c: BOUNCE above 218 below 462>460>462 clip 8304 height 17137>17135>17137 fontBelow text
+ d: BOUNCE above 218 below 478>476>478 clip 8304 height 17153>17151>17153 fontBelow text
+ e: BOUNCE above 218 below 494>492>494 clip 8304 height 17169>17167>17169 fontBelow text
+== 70 live middle enclose clipH=642 caret@300
+ `: above 218 below 382>390 clip 8304 height 17057>18070 fontBelow text>CODE
+ RET: BOUNCE above 218 below 390>405>nil>390 clip 8304 height 18070>18085>18070 fontBelow CODE
+ BACK: above 218 below 390>382 clip 8304 height 18070>16264 fontBelow CODE>text
+== 70 live middle plain clipH=642 caret@300
+ p: BOUNCE above 218 below 414>412>414 clip 8304 height 17089>17087>17089 fontBelow text
+== 70 live middle bullets clipH=642 caret@300
+ -: BOUNCE above 218 below 414>412>414 clip 8304 height 17089>17087>17089 fontBelow text
+ RET: BOUNCE above 218 below 414>428>430 clip 8304 height 17089>17103>17105 fontBelow text
+ RET: BOUNCE above 218 below 430>444>446 clip 8304 height 17105>17119>17121 fontBelow text
+== 70 live middle bold clipH=642 caret@300
+ *: BOUNCE above 218 below 414>412>414 clip 8304 height 17089>17087>17089 fontBelow text
+== 70 live middle code clipH=642 caret@300
+ `: BOUNCE above 218 below 414>412>414 clip 8304 height 17089>17087>17089 fontBelow text
+== 70 live middle fence clipH=642 caret@300
+ `: BOUNCE above 218 below 414>412>414 clip 8304 height 17089>17087>17089 fontBelow text
+ `: BOUNCE above 218 below 414>nil>420 clip 8304 height 17089>18522 fontBelow text>CODE
+ RET: BOUNCE above 218 below 420>435>420 clip 8304 height 18522>18537>18522 fontBelow CODE
+ c: BOUNCE above 218 below 420>419>420 clip 8304 height 18522>18521 fontBelow CODE
+ `: BOUNCE above 218 below 435>434>435 clip 8304 height 18537>18536 fontBelow CODE
+ `: above 218 below 435>428 clip 8304 height 18536>16090 fontBelow CODE>text
+ RET: BOUNCE above 218 below 428>444>429 clip 8304 height 16090>16106>16091 fontBelow text
+ x: BOUNCE above 218 below 429>427>429 clip 8304 height 16091>16089>16091 fontBelow text
+== 70 live middle heading clipH=642 caret@300
+ #: BOUNCE above 218 below 414>412>418 clip 8304 height 17089>17087>17093 fontBelow text
+ x: BOUNCE above 218 below 434>432>434 clip 8304 height 17109>17107>17109 fontBelow text
+== 70 live middle quote clipH=642 caret@300
+ >: BOUNCE above 218 below 414>412>414 clip 8304 height 17089>17087>17089 fontBelow text
+ x: BOUNCE above 218 below 430>428>430 clip 8304 height 17105>17103>17105 fontBelow text
+== 70 live middle rule clipH=642 caret@300
+ -: BOUNCE above 218 below 414>412>414 clip 8304 height 17089>17087>17089 fontBelow text
+ x: BOUNCE above 218 below 430>428>430 clip 8304 height 17105>17103>17105 fontBelow text
+== 70 live middle table clipH=642 caret@300
+ |: BOUNCE above 218 below 414>412>414 clip 8304 height 17089>17087>17089 fontBelow text
+ |: BOUNCE above 218 below 430>428>430 clip 8304 height 17105>17103>17105 fontBelow text
+ RET: BOUNCE above 218 below 428>442>443 clip 8304 height 17103>17117>17118 fontBelow text
+== 70 live middle task clipH=642 caret@300
+ -: BOUNCE above 218 below 414>412>414 clip 8304 height 17089>17087>17089 fontBelow text
+== 70 live middle link clipH=642 caret@300
+ [: BOUNCE above 218 below 414>412>414 clip 8304 height 17089>17087>17089 fontBelow text
+== 70 live bottom returns clipH=642 caret@612
+ RET: BOUNCE above 530 below 726>740>742 clip 7992 height 17089>17103>17105 fontBelow text
+ a: BOUNCE above 530 below 742>740>742 clip 7992 height 17105>17103>17105 fontBelow text
+ RET: MOVED above 530>196 below 742>424 clip 7992>8326 height 17105>17121 fontBelow text
+ b: BOUNCE above 196 below 424>422>424 clip 8326 height 17121>17119>17121 fontBelow text
+ c: BOUNCE above 196 below 440>438>440 clip 8326 height 17137>17135>17137 fontBelow text
+ d: BOUNCE above 196 below 456>454>456 clip 8326 height 17153>17151>17153 fontBelow text
+ e: BOUNCE above 196 below 472>470>472 clip 8326 height 17169>17167>17169 fontBelow text
+== 70 live bottom enclose clipH=642 caret@612
+ `: above 530 below 694>nil clip 7992 height 17057>18017 fontBelow text>CODE
+ RET: above 530 below nil clip 7992 height 18017>18032>18017 fontBelow CODE
+ BACK: above 530 below nil clip 7992 height 18017>16064 fontBelow CODE>text
+== 70 live bottom plain clipH=642 caret@612
+ p: BOUNCE above 530 below 726>724>726 clip 7992 height 17089>17087>17089 fontBelow text
+== 70 live bottom bullets clipH=642 caret@612
+ -: BOUNCE above 530 below 726>724>726 clip 7992 height 17089>17087>17089 fontBelow text
+ RET: MOVED BOUNCE above 530>213 below 726>423>425 clip 7992>8309 height 17089>17103>17105 fontBelow text
+ RET: BOUNCE above 213 below 425>439>441 clip 8309 height 17105>17119>17121 fontBelow text
+== 70 live bottom bold clipH=642 caret@612
+ *: BOUNCE above 530 below 726>724>726 clip 7992 height 17089>17087>17089 fontBelow text
+== 70 live bottom code clipH=642 caret@612
+ `: BOUNCE above 530 below 726>724>726 clip 7992 height 17089>17087>17089 fontBelow text
+== 70 live bottom fence clipH=642 caret@612
+ `: BOUNCE above 530 below 726>724>726 clip 7992 height 17089>17087>17089 fontBelow text
+ `: above 530 below 726>nil clip 7992 height 17089>17955 fontBelow text>CODE
+ RET: above 530 below nil clip 7992 height 17955>17970>17955 fontBelow CODE
+ RET: MOVED above 530>213 below nil>430 clip 7992>8309 height 17954>17970>18537 fontBelow CODE
+ `: BOUNCE above 213 below 430>429>430 clip 8309 height 18537>18536 fontBelow CODE
+ `: BOUNCE above 213 below 430>nil>423 clip 8309 height 18536>16090 fontBelow CODE>text
+ RET: BOUNCE above 213 below 423>439>424 clip 8309 height 16090>16106>16091 fontBelow text
+ x: BOUNCE above 213 below 424>422>424 clip 8309 height 16091>16089>16091 fontBelow text
+== 70 live bottom heading clipH=642 caret@612
+ #: BOUNCE above 530 below 726>724>730 clip 7992 height 17089>17087>17093 fontBelow text
+ RET: MOVED above 530>208 below 730>424 clip 7992>8314 height 17093>17109 fontBelow text
+ x: BOUNCE above 208 below 424>422>424 clip 8314 height 17109>17107>17109 fontBelow text
+== 70 live bottom quote clipH=642 caret@612
+ >: BOUNCE above 530 below 726>724>726 clip 7992 height 17089>17087>17089 fontBelow text
+ RET: MOVED above 530>212 below 726>424 clip 7992>8310 height 17089>17105 fontBelow text
+ x: BOUNCE above 212 below 424>422>424 clip 8310 height 17105>17103>17105 fontBelow text
+== 70 live bottom rule clipH=642 caret@612
+ -: BOUNCE above 530 below 726>724>726 clip 7992 height 17089>17087>17089 fontBelow text
+ RET: MOVED above 530>212 below 726>424 clip 7992>8310 height 17089>17105 fontBelow text
+ x: BOUNCE above 212 below 424>422>424 clip 8310 height 17105>17103>17105 fontBelow text
+== 70 live bottom table clipH=642 caret@612
+ |: BOUNCE above 530 below 726>724>726 clip 7992 height 17089>17087>17089 fontBelow text
+ RET: MOVED above 530>212 below 726>424 clip 7992>8310 height 17089>17105 fontBelow text
+ |: BOUNCE above 212 below 424>422>424 clip 8310 height 17105>17103>17105 fontBelow text
+ RET: BOUNCE above 212 below 422>436>437 clip 8310 height 17103>17117>17118 fontBelow text
+== 70 live bottom task clipH=642 caret@612
+ -: BOUNCE above 530 below 726>724>726 clip 7992 height 17089>17087>17089 fontBelow text
+== 70 live bottom link clipH=642 caret@612
+ [: BOUNCE above 530 below 726>724>726 clip 7992 height 17089>17087>17089 fontBelow text
+== 70 source middle returns clipH=642 caret@nil
+ RET: MOVED BOUNCE above -505>216 below -317>422>424 clip 10073>9352 height 19180>19198>19200 fontBelow text
+ a: BOUNCE above 216 below 424>422>424 clip 9352 height 19200>19198>19200 fontBelow text
+ b: BOUNCE above 216 below 440>438>440 clip 9352 height 19216>19214>19216 fontBelow text
+ c: BOUNCE above 216 below 456>454>456 clip 9352 height 19232>19230>19232 fontBelow text
+ d: BOUNCE above 216 below 472>470>472 clip 9352 height 19248>19246>19248 fontBelow text
+ e: BOUNCE above 216 below 488>486>488 clip 9352 height 19264>19262>19264 fontBelow text
+== 70 source middle enclose clipH=642 caret@300
+ `: BOUNCE above 220 below 380>nil>380 clip 9348 height 19150>20059 fontBelow text
+ RET: BOUNCE above 220 below 380>396>nil>396 clip 9348 height 20059>20075 fontBelow text
+ BACK: BOUNCE above 220 below 396>380>nil>380 clip 9348 height 20075>20059 fontBelow text
+ BACK: BOUNCE above 220 below 380>nil>380 clip 9348 height 20059 fontBelow text
+== 70 source middle plain clipH=642 caret@300
+ p: BOUNCE above 220 below 412>410>412 clip 9348 height 19182>19180>19182 fontBelow text
+== 70 source middle bullets clipH=642 caret@300
+ -: BOUNCE above 220 below 412>410>412 clip 9348 height 19182>19180>19182 fontBelow text
+ RET: BOUNCE above 220 below 412>426>428 clip 9348 height 19182>19196>19198 fontBelow text
+ RET: BOUNCE above 220 below 428>442>444 clip 9348 height 19198>19212>19214 fontBelow text
+== 70 source middle bold clipH=642 caret@300
+ *: BOUNCE above 220 below 412>410>412 clip 9348 height 19182>19180>19182 fontBelow text
+== 70 source middle code clipH=642 caret@300
+ `: BOUNCE above 220 below 412>410>412 clip 9348 height 19182>19180>19182 fontBelow text
+== 70 source middle fence clipH=642 caret@300
+ `: BOUNCE above 220 below 412>410>412 clip 9348 height 19182>19180>19182 fontBelow text
+ `: BOUNCE above 220 below 412>nil>412 clip 9348 height 19182>20153 fontBelow text
+ c: BOUNCE above 220 below 428>426>428 clip 9348 height 20169>20167>20169 fontBelow text
+ `: BOUNCE above 220 below 444>442>444 clip 9348 height 20185>20183>20185 fontBelow text
+ `: BOUNCE above 220 below 444>nil>444 clip 9348 height 20185>19569 fontBelow text
+ x: BOUNCE above 220 below 460>458>460 clip 9348 height 19585>19583>19585 fontBelow text
+== 70 source middle heading clipH=642 caret@300
+ #: BOUNCE above 220 below 412>410>412 clip 9348 height 19182>19180>19182 fontBelow text
+ x: BOUNCE above 220 below 428>426>428 clip 9348 height 19198>19196>19198 fontBelow text
+== 70 source middle quote clipH=642 caret@300
+ >: BOUNCE above 220 below 412>410>412 clip 9348 height 19182>19180>19182 fontBelow text
+ x: BOUNCE above 220 below 428>426>428 clip 9348 height 19198>19196>19198 fontBelow text
+== 70 source middle rule clipH=642 caret@300
+ -: BOUNCE above 220 below 412>410>412 clip 9348 height 19182>19180>19182 fontBelow text
+ x: BOUNCE above 220 below 428>426>428 clip 9348 height 19198>19196>19198 fontBelow text
+== 70 source middle table clipH=642 caret@300
+ |: BOUNCE above 220 below 412>410>412 clip 9348 height 19182>19180>19182 fontBelow text
+ |: BOUNCE above 220 below 428>426>428 clip 9348 height 19198>19196>19198 fontBelow text
+ RET: BOUNCE above 220 below 428>442>444 clip 9348 height 19198>19212>19214 fontBelow text
+== 70 source middle task clipH=642 caret@300
+ -: BOUNCE above 220 below 412>410>412 clip 9348 height 19182>19180>19182 fontBelow text
+== 70 source middle link clipH=642 caret@300
+ [: BOUNCE above 220 below 412>410>412 clip 9348 height 19182>19180>19182 fontBelow text
+== 70 source bottom returns clipH=642 caret@612
+ RET: BOUNCE above 532 below 724>738>740 clip 9036 height 19182>19196>19198 fontBelow text
+ a: BOUNCE above 532 below 740>738>740 clip 9036 height 19198>19196>19198 fontBelow text
+ RET: MOVED above 532>198 below 740>422 clip 9036>9370 height 19198>19214 fontBelow text
+ b: BOUNCE above 198 below 422>420>422 clip 9370 height 19214>19212>19214 fontBelow text
+ c: BOUNCE above 198 below 438>436>438 clip 9370 height 19230>19228>19230 fontBelow text
+ d: BOUNCE above 198 below 454>452>454 clip 9370 height 19246>19244>19246 fontBelow text
+ e: BOUNCE above 198 below 470>468>470 clip 9370 height 19262>19260>19262 fontBelow text
+== 70 source bottom enclose clipH=642 caret@612
+ RET: MOVED above 532>214 below nil>390 clip 9036>9354 height 19618>19634>20101 fontBelow text
+== 70 source bottom plain clipH=642 caret@nil
+ p: MOVED BOUNCE above -289>231 below -101>421>423 clip 9857>9337 height 19178>19180>19182 fontBelow text
+== 70 source bottom bullets clipH=642 caret@612
+ -: BOUNCE above 532 below 724>722>724 clip 9036 height 19182>19180>19182 fontBelow text
+ RET: MOVED BOUNCE above 532>215 below 724>421>423 clip 9036>9353 height 19182>19196>19198 fontBelow text
+ RET: BOUNCE above 215 below 423>437>439 clip 9353 height 19198>19212>19214 fontBelow text
+== 70 source bottom bold clipH=642 caret@612
+ *: BOUNCE above 532 below 724>722>724 clip 9036 height 19182>19180>19182 fontBelow text
+== 70 source bottom code clipH=642 caret@612
+ `: BOUNCE above 532 below 724>722>724 clip 9036 height 19182>19180>19182 fontBelow text
+== 70 source bottom fence clipH=642 caret@612
+ `: BOUNCE above 532 below 724>722>724 clip 9036 height 19182>19180>19182 fontBelow text
+ RET: MOVED above 532>214 below nil>422 clip 9036>9354 height 18184>18200>19647 fontBelow text
+ c: BOUNCE above 214 below 422>420>422 clip 9354 height 19647>19645>19647 fontBelow text
+ `: BOUNCE above 214 below 438>436>438 clip 9354 height 19663>19661>19663 fontBelow text
+ x: BOUNCE above 214 below 454>452>454 clip 9354 height 19585>19583>19585 fontBelow text
+== 70 source bottom heading clipH=642 caret@612
+ #: BOUNCE above 532 below 724>722>724 clip 9036 height 19182>19180>19182 fontBelow text
+ RET: MOVED above 532>214 below 724>422 clip 9036>9354 height 19182>19198 fontBelow text
+ x: BOUNCE above 214 below 422>420>422 clip 9354 height 19198>19196>19198 fontBelow text
+== 70 source bottom quote clipH=642 caret@612
+ >: BOUNCE above 532 below 724>722>724 clip 9036 height 19182>19180>19182 fontBelow text
+ RET: MOVED above 532>214 below 724>422 clip 9036>9354 height 19182>19198 fontBelow text
+ x: BOUNCE above 214 below 422>420>422 clip 9354 height 19198>19196>19198 fontBelow text
+== 70 source bottom rule clipH=642 caret@612
+ -: BOUNCE above 532 below 724>722>724 clip 9036 height 19182>19180>19182 fontBelow text
+ RET: MOVED above 532>214 below 724>422 clip 9036>9354 height 19182>19198 fontBelow text
+ x: BOUNCE above 214 below 422>420>422 clip 9354 height 19198>19196>19198 fontBelow text
+== 70 source bottom table clipH=642 caret@612
+ |: BOUNCE above 532 below 724>722>724 clip 9036 height 19182>19180>19182 fontBelow text
+ RET: MOVED above 532>214 below 724>422 clip 9036>9354 height 19182>19198 fontBelow text
+ |: BOUNCE above 214 below 422>420>422 clip 9354 height 19198>19196>19198 fontBelow text
+ RET: BOUNCE above 214 below 422>436>438 clip 9354 height 19198>19212>19214 fontBelow text
+== 70 source bottom task clipH=642 caret@612
+ -: BOUNCE above 532 below 724>722>724 clip 9036 height 19182>19180>19182 fontBelow text
+== 70 source bottom link clipH=642 caret@612
+ [: BOUNCE above 532 below 724>722>724 clip 9036 height 19182>19180>19182 fontBelow text
+TIME 11909 chars: 0.016164917 seconds
+TIME 21489 chars: 0.032279583 seconds
+TIME 33464 chars: 0.058924417 seconds
+TIME 67314 chars: 0.181393375 seconds
+TIME 135494 chars: 0.590426875 seconds
+TIME 271854 chars: 2.554101916 seconds

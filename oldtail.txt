@@ -1,0 +1,101 @@
+6 below 440>438>440 clip 9352 height 19216>19214>19216 fontBelow text
+PROBE  c: BOUNCE above 216 below 456>454>456 clip 9352 height 19232>19230>19232 fontBelow text
+PROBE  d: BOUNCE above 216 below 472>470>472 clip 9352 height 19248>19246>19248 fontBelow text
+PROBE  e: BOUNCE above 216 below 488>486>488 clip 9352 height 19264>19262>19264 fontBelow text
+PROBE == 70 source middle enclose clipH=642 caret@300
+PROBE  `: BOUNCE above 220 below 380>nil>380 clip 9348 height 19150>20059 fontBelow text
+PROBE  RET: BOUNCE above 220 below 380>396>nil>396 clip 9348 height 20059>20075 fontBelow text
+PROBE  BACK: BOUNCE above 220 below 396>380>nil>380 clip 9348 height 20075>20059 fontBelow text
+PROBE  BACK: BOUNCE above 220 below 380>nil>380 clip 9348 height 20059 fontBelow text
+PROBE == 70 source middle plain clipH=642 caret@300
+PROBE  p: BOUNCE above 220 below 412>410>412 clip 9348 height 19182>19180>19182 fontBelow text
+PROBE == 70 source middle bullets clipH=642 caret@300
+PROBE  -: BOUNCE above 220 below 412>410>412 clip 9348 height 19182>19180>19182 fontBelow text
+PROBE  RET: BOUNCE above 220 below 412>426>428 clip 9348 height 19182>19196>19198 fontBelow text
+PROBE  RET: BOUNCE above 220 below 428>442>444 clip 9348 height 19198>19212>19214 fontBelow text
+PROBE == 70 source middle bold clipH=642 caret@300
+PROBE  *: BOUNCE above 220 below 412>410>412 clip 9348 height 19182>19180>19182 fontBelow text
+PROBE == 70 source middle code clipH=642 caret@300
+PROBE  `: BOUNCE above 220 below 412>410>412 clip 9348 height 19182>19180>19182 fontBelow text
+PROBE == 70 source middle fence clipH=642 caret@300
+PROBE  `: BOUNCE above 220 below 412>410>412 clip 9348 height 19182>19180>19182 fontBelow text
+PROBE  `: BOUNCE above 220 below 412>nil>412 clip 9348 height 19182>20153 fontBelow text
+PROBE  c: BOUNCE above 220 below 428>426>428 clip 9348 height 20169>20167>20169 fontBelow text
+PROBE  `: BOUNCE above 220 below 444>442>444 clip 9348 height 20185>20183>20185 fontBelow text
+PROBE  `: BOUNCE above 220 below 444>nil>444 clip 9348 height 20185>19569 fontBelow text
+PROBE  x: BOUNCE above 220 below 460>458>460 clip 9348 height 19585>19583>19585 fontBelow text
+PROBE == 70 source middle heading clipH=642 caret@300
+PROBE  #: BOUNCE above 220 below 412>410>412 clip 9348 height 19182>19180>19182 fontBelow text
+PROBE  x: BOUNCE above 220 below 428>426>428 clip 9348 height 19198>19196>19198 fontBelow text
+PROBE == 70 source middle quote clipH=642 caret@300
+PROBE  >: BOUNCE above 220 below 412>410>412 clip 9348 height 19182>19180>19182 fontBelow text
+PROBE  x: BOUNCE above 220 below 428>426>428 clip 9348 height 19198>19196>19198 fontBelow text
+PROBE == 70 source middle rule clipH=642 caret@300
+PROBE  -: BOUNCE above 220 below 412>410>412 clip 9348 height 19182>19180>19182 fontBelow text
+PROBE  x: BOUNCE above 220 below 428>426>428 clip 9348 height 19198>19196>19198 fontBelow text
+PROBE == 70 source middle table clipH=642 caret@300
+PROBE  |: BOUNCE above 220 below 412>410>412 clip 9348 height 19182>19180>19182 fontBelow text
+PROBE  |: BOUNCE above 220 below 428>426>428 clip 9348 height 19198>19196>19198 fontBelow text
+PROBE  RET: BOUNCE above 220 below 428>442>444 clip 9348 height 19198>19212>19214 fontBelow text
+PROBE == 70 source middle task clipH=642 caret@300
+PROBE  -: BOUNCE above 220 below 412>410>412 clip 9348 height 19182>19180>19182 fontBelow text
+PROBE == 70 source middle link clipH=642 caret@300
+PROBE  [: BOUNCE above 220 below 412>410>412 clip 9348 height 19182>19180>19182 fontBelow text
+PROBE == 70 source bottom returns clipH=642 caret@612
+PROBE  RET: BOUNCE above 532 below 724>738>740 clip 9036 height 19182>19196>19198 fontBelow text
+PROBE  a: BOUNCE above 532 below 740>738>740 clip 9036 height 19198>19196>19198 fontBelow text
+PROBE  RET: MOVED above 532>198 below 740>422 clip 9036>9370 height 19198>19214 fontBelow text
+PROBE  b: BOUNCE above 198 below 422>420>422 clip 9370 height 19214>19212>19214 fontBelow text
+PROBE  c: BOUNCE above 198 below 438>436>438 clip 9370 height 19230>19228>19230 fontBelow text
+PROBE  d: BOUNCE above 198 below 454>452>454 clip 9370 height 19246>19244>19246 fontBelow text
+PROBE  e: BOUNCE above 198 below 470>468>470 clip 9370 height 19262>19260>19262 fontBelow text
+PROBE == 70 source bottom enclose clipH=642 caret@612
+PROBE  RET: MOVED above 532>214 below nil>390 clip 9036>9354 height 19618>19634>20101 fontBelow text
+PROBE == 70 source bottom plain clipH=642 caret@nil
+PROBE  p: MOVED BOUNCE above -289>231 below -101>421>423 clip 9857>9337 height 19178>19180>19182 fontBelow text
+PROBE == 70 source bottom bullets clipH=642 caret@612
+PROBE  -: BOUNCE above 532 below 724>722>724 clip 9036 height 19182>19180>19182 fontBelow text
+PROBE  RET: MOVED BOUNCE above 532>215 below 724>421>423 clip 9036>9353 height 19182>19196>19198 fontBelow text
+PROBE  RET: BOUNCE above 215 below 423>437>439 clip 9353 height 19198>19212>19214 fontBelow text
+PROBE == 70 source bottom bold clipH=642 caret@612
+PROBE  *: BOUNCE above 532 below 724>722>724 clip 9036 height 19182>19180>19182 fontBelow text
+PROBE == 70 source bottom code clipH=642 caret@612
+PROBE  `: BOUNCE above 532 below 724>722>724 clip 9036 height 19182>19180>19182 fontBelow text
+PROBE == 70 source bottom fence clipH=642 caret@612
+PROBE  `: BOUNCE above 532 below 724>722>724 clip 9036 height 19182>19180>19182 fontBelow text
+PROBE  RET: MOVED above 532>214 below nil>422 clip 9036>9354 height 18184>18200>19647 fontBelow text
+PROBE  c: BOUNCE above 214 below 422>420>422 clip 9354 height 19647>19645>19647 fontBelow text
+PROBE  `: BOUNCE above 214 below 438>436>438 clip 9354 height 19663>19661>19663 fontBelow text
+PROBE  x: BOUNCE above 214 below 454>452>454 clip 9354 height 19585>19583>19585 fontBelow text
+PROBE == 70 source bottom heading clipH=642 caret@612
+PROBE  #: BOUNCE above 532 below 724>722>724 clip 9036 height 19182>19180>19182 fontBelow text
+PROBE  RET: MOVED above 532>214 below 724>422 clip 9036>9354 height 19182>19198 fontBelow text
+PROBE  x: BOUNCE above 214 below 422>420>422 clip 9354 height 19198>19196>19198 fontBelow text
+PROBE == 70 source bottom quote clipH=642 caret@612
+PROBE  >: BOUNCE above 532 below 724>722>724 clip 9036 height 19182>19180>19182 fontBelow text
+PROBE  RET: MOVED above 532>214 below 724>422 clip 9036>9354 height 19182>19198 fontBelow text
+PROBE  x: BOUNCE above 214 below 422>420>422 clip 9354 height 19198>19196>19198 fontBelow text
+PROBE == 70 source bottom rule clipH=642 caret@612
+PROBE  -: BOUNCE above 532 below 724>722>724 clip 9036 height 19182>19180>19182 fontBelow text
+PROBE  RET: MOVED above 532>214 below 724>422 clip 9036>9354 height 19182>19198 fontBelow text
+PROBE  x: BOUNCE above 214 below 422>420>422 clip 9354 height 19198>19196>19198 fontBelow text
+PROBE == 70 source bottom table clipH=642 caret@612
+PROBE  |: BOUNCE above 532 below 724>722>724 clip 9036 height 19182>19180>19182 fontBelow text
+PROBE  RET: MOVED above 532>214 below 724>422 clip 9036>9354 height 19182>19198 fontBelow text
+PROBE  |: BOUNCE above 214 below 422>420>422 clip 9354 height 19198>19196>19198 fontBelow text
+PROBE  RET: BOUNCE above 214 below 422>436>438 clip 9354 height 19198>19212>19214 fontBelow text
+PROBE == 70 source bottom task clipH=642 caret@612
+PROBE  -: BOUNCE above 532 below 724>722>724 clip 9036 height 19182>19180>19182 fontBelow text
+PROBE == 70 source bottom link clipH=642 caret@612
+PROBE  [: BOUNCE above 532 below 724>722>724 clip 9036 height 19182>19180>19182 fontBelow text
+✔ Test probe() passed after 1032.240 seconds.
+◇ Test timing() started.
+PROBE TIME 11909 chars: 0.016164917 seconds
+PROBE TIME 21489 chars: 0.032279583 seconds
+PROBE TIME 33464 chars: 0.058924417 seconds
+PROBE TIME 67314 chars: 0.181393375 seconds
+PROBE TIME 135494 chars: 0.590426875 seconds
+PROBE TIME 271854 chars: 2.554101916 seconds
+✔ Test timing() passed after 18.399 seconds.
+✔ Suite ScrollProbeTests passed after 1050.641 seconds.
+✔ Test run with 2 tests in 1 suite passed after 1050.642 seconds.
