@@ -259,6 +259,9 @@ private let texts = [everything] + editFixtures.map(\.text)
         "- above\n  - ", "above\n- ", "above\n-", "above\n- \n", "- above\n  - \n- next\n",
         "- above\n\t- \n", "> above\n> - \n", "first\nabove\n- \n\nafter\n", "above\r\n- \r\nafter\r\n",
         "10. above\n    - \n", "- [ ] above\n  - ",
+        // As reported: two items, the second ending in a space, Return, Tab.
+        "- Send the ideas round before the meeting.\n- Review the document above \n  -",
+        "- Send the ideas round before the meeting.\n- Review the document above \n  - ",
     ])
     func anEmptyBulletMakesNoHeading(_ text: String) {
         func headings(_ ranges: [StyledRange]) -> Int {

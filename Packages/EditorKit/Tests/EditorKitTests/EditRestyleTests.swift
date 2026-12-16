@@ -734,6 +734,9 @@ struct EditRestyleBoundTests {
             textView.string = text
             Self.keepAlive.append(contentsOf: [textView, box] as [Any])
             coordinator.livePreview = live
+            // A long note always waits for the test's own restyle, however
+            // fast the machine parses.
+            coordinator.parseBudget = .zero
             coordinator.restyle(textView)
             textView.setSelectedRange(NSRange(location: caret, length: 0))
             return (textView, coordinator)

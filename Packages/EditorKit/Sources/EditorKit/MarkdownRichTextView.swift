@@ -78,6 +78,26 @@ import UniformTypeIdentifiers
             }
         }
 
+        /// Typing, and every edit command that goes through here. New text
+        /// takes the look of its line at once (the restyle may come later),
+        /// and a typed code fence brings its closing line along.
+        override public func insertText(_ string: Any, replacementRange: NSRange) {
+            let coordinator = delegate as? MarkdownEditor.Coordinator
+            let target = replacementRange.location == NSNotFound ? selectedRange() : replacementRange
+            if let storage = textStorage, let coordinator {
+                typingAttributes = MarkdownHighlighter.typingAttributes(
+                    in: storage, at: target.location, theme: coordinator.theme
+                )
+            }
+            if coordinator != nil, string as? String == "`", target == selectedRange(), !hasMarkedText(),
+               let edit = FenceTyping.backtick(in: self.string, selection: target) {
+                super.insertText(edit.replacement, replacementRange: edit.range)
+                setSelectedRange(edit.selection)
+                return
+            }
+            super.insertText(string, replacementRange: replacementRange)
+        }
+
         private func applyColumnInset() {
             let width = Self.horizontalInset(viewWidth: frame.width, maxTextWidth: maxTextWidth)
             // Setting the inset can resize the view, which lands back here:

@@ -280,8 +280,8 @@ public enum EditRestyle {
     }
 
     /// The last character sits on an edited line or the one after. Then the
-    /// line before it (a code card's last drawn line above a closing fence)
-    /// is in the neighbourhood as well.
+    /// line before it (a code card's last line until then) is in the
+    /// neighbourhood as well.
     private static func endsInEdit(
         _ range: NSRange, _ paragraphs: NSRange, _ neighbourhood: NSRange
     ) -> Bool {
