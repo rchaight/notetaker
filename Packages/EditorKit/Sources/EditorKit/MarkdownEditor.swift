@@ -169,6 +169,9 @@ struct EditorParseCache {
             scrollView.documentView = textView
             textView.importAttachments = importAttachments
             textView.delegate = context.coordinator
+            textView.linkMenuItems = { [weak coordinator = context.coordinator] index, view in
+                coordinator?.linkMenuItems(at: index, in: view) ?? []
+            }
             textView.allowsUndo = true
             textView.isRichText = false
             textView.usesFindBar = true
@@ -342,6 +345,9 @@ struct EditorParseCache {
             private var parseCache: EditorParseCache?
             /// The reveal the storage's attributes currently reflect.
             private var revealScope: RevealScope?
+            /// The styled state the storage holds, so a text edit restyles
+            /// only what it changed.
+            private let styledStorage = StyledStorage()
             private var lastPublishedContext: SelectionContext?
             private var imageClickMonitor: Any?
             private var wikilinkClickMonitor: Any?
@@ -362,6 +368,10 @@ struct EditorParseCache {
             init(text: Binding<String>, theme: MarkdownTheme) {
                 self.text = text
                 self.theme = theme
+                super.init()
+                styledStorage.onEdit = { [weak self] edit in
+                    self?.charactersEdited(edit)
+                }
             }
 
             /// The editor's own undo manager, not the window's: the window's is shared with every
@@ -396,27 +406,39 @@ struct EditorParseCache {
                 restyle(textView)
             }
 
+            /// A full pass: anything that is not a text edit (mode, theme,
+            /// folds, a swapped note, the first styling).
             func restyle(_ textView: NSTextView) {
+                restyle(textView, afterEdit: false)
+            }
+
+            /// After a text edit: the same result, written only where the
+            /// edit can have changed something.
+            func restyleAfterEdit(_ textView: NSTextView) {
+                restyle(textView, afterEdit: true)
+            }
+
+            private func restyle(_ textView: NSTextView, afterEdit: Bool) {
                 guard let storage = textView.textStorage else { return }
                 installClickMonitors(for: textView)
                 let source = textView.string
                 let cursor = cursorParagraph(textView)
                 lastCursorLine = cursor
                 let scope = livePreview ? RevealScope.at(textView.selectedRange(), in: source) : nil
-                let prepass = MarkdownStyler.styleRanges(in: source)
-                let groups = SyntaxMarkers.markerGroups(in: source, styled: prepass)
-                headingInfos = HeadingFolding.headings(in: source, styled: prepass)
+                let styled = MarkdownHighlighter.parse(source)
+                let groups = SyntaxMarkers.markerGroups(in: source, styled: styled)
+                headingInfos = HeadingFolding.headings(in: source, styled: styled)
                 let folds = HeadingFolding.foldRanges(
-                    foldedKeys: foldedKeys, in: source, styled: prepass
+                    foldedKeys: foldedKeys, in: source, styled: styled
                 )
-                let styled = MarkdownHighlighter.highlight(
+                styledStorage.restyle(
                     storage,
                     theme: theme,
-                    styled: prepass,
-                    groups: groups,
-                    reveal: scope,
-                    dimOutside: focusMode ? cursor : nil,
-                    foldRanges: folds
+                    to: StyleSnapshot(
+                        text: source, styled: styled, groups: groups, folds: folds, reveal: scope
+                    ),
+                    afterEdit: afterEdit,
+                    dimOutside: focusMode ? cursor : nil
                 )
                 codeRegions = CodeCardRegions.regions(in: textView.string, styled: styled)
                 tableRegions = TableGrid.regions(in: textView.string, styled: styled)
@@ -449,14 +471,28 @@ struct EditorParseCache {
                 parseCache = nil
                 exclusionCache = nil
                 guard (textView.string as NSString).length > Self.debounceThresholdUTF16 else {
-                    restyle(textView)
+                    restyleAfterEdit(textView)
                     return
                 }
                 pendingRestyle = Task { [weak self, weak textView] in
                     try? await Task.sleep(for: .milliseconds(150))
                     guard !Task.isCancelled, let self, let textView else { return }
-                    restyle(textView)
+                    restyleAfterEdit(textView)
                 }
+            }
+
+            /// The storage's characters changed (its restyle comes later).
+            /// The cached parse is void at once, also for an edit that keeps
+            /// the length, and the layout positions move with the text: a
+            /// windowed restyle does not lay out the lines below again.
+            private func charactersEdited(_ edit: EditDelta) {
+                parseCache = nil
+                guard edit.changeInLength != 0 else { return }
+                codeRegions = edit.moved(codeRegions)
+                tableRegions = edit.moved(tableRegions)
+                tagChipRanges = edit.moved(tagChipRanges)
+                headingInfos = edit.moved(headingInfos)
+                frontmatterLength = edit.moved(frontmatterLength: frontmatterLength)
             }
 
             private func cursorParagraph(_ textView: NSTextView) -> NSRange {
@@ -512,6 +548,8 @@ struct EditorParseCache {
                     searchRange = NSRange(location: next, length: ns.length - next)
                 }
                 storage.endEditing()
+                // Tints are not styling: the next edit clears them all.
+                styledStorage.invalidate()
             }
 
             private var foldClickMonitor: Any?
@@ -733,6 +771,7 @@ struct EditorParseCache {
                     dimOutside: dimOutside,
                     foldRanges: cache.folds
                 )
+                styledStorage.revealMoved(in: storage, from: revealScope, to: scope)
                 revealScope = scope
             }
 
@@ -794,7 +833,7 @@ struct EditorParseCache {
                 if let cache = parseCache, cache.length == (source as NSString).length {
                     return cache.styled
                 }
-                return MarkdownStyler.styleRanges(in: source)
+                return MarkdownHighlighter.parse(source)
             }
 
             /// The system hands us every result it found; we return the
@@ -1034,12 +1073,12 @@ struct EditorParseCache {
                     ) {
                         return true
                     }
-                    if let edit = MarkdownEditing.indentListItems(
-                        in: textView.string,
-                        selection: selection,
-                        outdent: false
-                    ) {
-                        return apply(edit)
+                    switch ListIndentation.indent(in: textView.string, selection: selection) {
+                    case let .edit(edit): return apply(edit)
+                    case .refused:
+                        NSSound.beep()
+                        return true
+                    case .notApplicable: break
                     }
                 case #selector(NSResponder.insertBacktab(_:)):
                     if inTable, tableMove(
@@ -1047,12 +1086,12 @@ struct EditorParseCache {
                     ) {
                         return true
                     }
-                    if let edit = MarkdownEditing.indentListItems(
-                        in: textView.string,
-                        selection: selection,
-                        outdent: true
-                    ) {
-                        return apply(edit)
+                    switch ListIndentation.outdent(in: textView.string, selection: selection) {
+                    case let .edit(edit): return apply(edit)
+                    case .refused:
+                        NSSound.beep()
+                        return true
+                    case .notApplicable: break
                     }
                 default:
                     break
@@ -1197,14 +1236,17 @@ struct EditorParseCache {
                 return NSTextLayoutFragment(textElement: textElement, range: textElement.elementRange)
             }
 
-            public func textView(_ textView: NSTextView, clickedOnLink link: Any, at _: Int) -> Bool {
-                guard let url = link as? URL,
-                      let offset = MarkdownHighlighter.toggleOffset(from: url)
-                else { return false }
-                let range = NSRange(location: offset, length: 3)
-                let ns = textView.string as NSString
-                guard NSMaxRange(range) <= ns.length,
-                      let updated = RecurrenceEngine.completeTask(in: textView.string, tokenRange: range)
+            public func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
+                guard let url = link as? URL else { return false }
+                // The link names the token's place in its line; the reported
+                // index says which line, the pointer only if that fails.
+                let source = textView.string
+                let ns = source as NSString
+                guard let range = MarkdownHighlighter.toggleRange(
+                    for: url, clickedAt: charIndex,
+                    orPointer: { self.clickedIndex(in: textView) }, in: source
+                ),
+                    let updated = RecurrenceEngine.completeTask(in: source, tokenRange: range)
                 else { return false }
                 // Replace just the affected paragraph so undo works and
                 // textDidChange fires (binding + restyle).
@@ -1214,6 +1256,75 @@ struct EditorParseCache {
                 let newLine = (updated as NSString).substring(with: newLineRange)
                 textView.insertText(newLine, replacementRange: lineRange)
                 return true
+            }
+
+            /// The character under the window's last mouse event, which is not
+            /// necessarily the event being handled: a fallback only.
+            private func clickedIndex(in textView: NSTextView) -> Int? {
+                guard let window = textView.window, let event = window.currentEvent,
+                      event.window === window,
+                      [.leftMouseDown, .leftMouseUp, .leftMouseDragged].contains(event.type)
+                else { return nil }
+                let point = textView.convert(event.locationInWindow, from: nil)
+                guard textView.bounds.contains(point) else { return nil }
+                return textView.characterIndexForInsertion(at: point)
+            }
+
+            /// Right-click on a link, Source and Live alike: "Open Link" and
+            /// "Copy Link" for a web link (`LinkHitTest`), or "Open “Note”"
+            /// for a `[[wikilink]]` (what ⌘-click does). `MarkdownTextView`
+            /// puts these above the standard menu; an empty result leaves the
+            /// standard menu unchanged. `charIndex` comes from the same
+            /// point-to-index lookup ⌘-click uses, so the two cannot disagree
+            /// about which link is under the pointer.
+            func linkMenuItems(at charIndex: Int, in view: NSTextView) -> [NSMenuItem] {
+                let source = view.string
+                var items: [NSMenuItem] = []
+                if onOpenWikilink != nil, let link = WikilinkHitTest.link(at: charIndex, in: source) {
+                    // The note's title (or alias / heading), not the whole
+                    // folder path: a vault-relative target is too wide for a menu.
+                    let name = link.label.isEmpty ? "Link" : "“\(link.label)”"
+                    let item = NSMenuItem(
+                        title: "Open \(name)", action: #selector(openWikilinkFromMenu(_:)), keyEquivalent: ""
+                    )
+                    item.target = self
+                    item.representedObject = link
+                    items.append(item)
+                } else if let url = LinkHitTest.url(
+                    at: charIndex, in: source, styled: styledRanges(for: source)
+                ) {
+                    let open = NSMenuItem(
+                        title: "Open Link", action: #selector(openURLFromMenu(_:)), keyEquivalent: ""
+                    )
+                    let copy = NSMenuItem(
+                        title: "Copy Link", action: #selector(copyURLFromMenu(_:)), keyEquivalent: ""
+                    )
+                    // The menu title stays "Open Link" (the macOS wording);
+                    // the tooltip shows where it goes before it opens.
+                    open.toolTip = url.absoluteString
+                    for item in [open, copy] {
+                        item.target = self
+                        item.representedObject = url
+                        items.append(item)
+                    }
+                }
+                return items
+            }
+
+            @objc private func openWikilinkFromMenu(_ sender: NSMenuItem) {
+                guard let link = sender.representedObject as? Wikilink else { return }
+                onOpenWikilink?(link)
+            }
+
+            @objc private func openURLFromMenu(_ sender: NSMenuItem) {
+                guard let url = sender.representedObject as? URL else { return }
+                NSWorkspace.shared.open(url)
+            }
+
+            @objc private func copyURLFromMenu(_ sender: NSMenuItem) {
+                guard let url = sender.representedObject as? URL else { return }
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(url.absoluteString, forType: .string)
             }
         }
     }
@@ -1310,6 +1421,10 @@ struct EditorParseCache {
             let textView = MarkdownUITextView(usingTextLayoutManager: true)
             textView.importAttachments = importAttachments
             textView.delegate = context.coordinator
+            textView.onOutdent = { [weak coordinator = context.coordinator, weak textView] in
+                guard let coordinator, let textView else { return }
+                coordinator.performIndent(outdent: true, on: textView)
+            }
             textView.smartQuotesType = .no
             textView.smartDashesType = .no
             textView.writingToolsBehavior = .complete
@@ -1420,6 +1535,9 @@ struct EditorParseCache {
             private var parseCache: EditorParseCache?
             /// The reveal the storage's attributes currently reflect.
             private var revealScope: RevealScope?
+            /// The styled state the storage holds, so a text edit restyles
+            /// only what it changed.
+            private let styledStorage = StyledStorage()
             private var lastPublishedContext: SelectionContext?
             private var lastCursorLine: NSRange?
             private var pendingRestyle: Task<Void, Never>?
@@ -1431,6 +1549,10 @@ struct EditorParseCache {
             init(text: Binding<String>, theme: MarkdownTheme) {
                 self.text = text
                 self.theme = theme
+                super.init()
+                styledStorage.onEdit = { [weak self] edit in
+                    self?.charactersEdited(edit)
+                }
             }
 
             // MARK: Proofing
@@ -1457,32 +1579,44 @@ struct EditorParseCache {
                                                cache.length == (source as NSString).length {
                     cache.styled
                 } else {
-                    MarkdownStyler.styleRanges(in: source)
+                    MarkdownHighlighter.parse(source)
                 }
                 return ProofingExclusions.writingToolsIgnoredRanges(
                     in: source, styled: styled, enclosing: enclosingRange
                 ).map { NSValue(range: $0) }
             }
 
+            /// A full pass: anything that is not a text edit (mode, theme,
+            /// folds, a swapped note, the first styling).
             func restyle(_ textView: UITextView) {
+                restyle(textView, afterEdit: false)
+            }
+
+            /// After a text edit: the same result, written only where the
+            /// edit can have changed something.
+            func restyleAfterEdit(_ textView: UITextView) {
+                restyle(textView, afterEdit: true)
+            }
+
+            private func restyle(_ textView: UITextView, afterEdit: Bool) {
                 let source = textView.text ?? ""
                 let cursor = cursorParagraph(textView)
                 lastCursorLine = cursor
                 let scope = livePreview ? RevealScope.at(textView.selectedRange, in: source) : nil
-                let prepass = MarkdownStyler.styleRanges(in: source)
-                let groups = SyntaxMarkers.markerGroups(in: source, styled: prepass)
-                headingInfos = HeadingFolding.headings(in: source, styled: prepass)
+                let styled = MarkdownHighlighter.parse(source)
+                let groups = SyntaxMarkers.markerGroups(in: source, styled: styled)
+                headingInfos = HeadingFolding.headings(in: source, styled: styled)
                 let folds = HeadingFolding.foldRanges(
-                    foldedKeys: foldedKeys, in: source, styled: prepass
+                    foldedKeys: foldedKeys, in: source, styled: styled
                 )
-                let styled = MarkdownHighlighter.highlight(
+                styledStorage.restyle(
                     textView.textStorage,
                     theme: theme,
-                    styled: prepass,
-                    groups: groups,
-                    reveal: scope,
-                    dimOutside: focusMode ? cursor : nil,
-                    foldRanges: folds
+                    to: StyleSnapshot(
+                        text: source, styled: styled, groups: groups, folds: folds, reveal: scope
+                    ),
+                    afterEdit: afterEdit,
+                    dimOutside: focusMode ? cursor : nil
                 )
                 codeRegions = CodeCardRegions.regions(in: textView.text ?? "", styled: styled)
                 tableRegions = TableGrid.regions(in: textView.text ?? "", styled: styled)
@@ -1513,14 +1647,28 @@ struct EditorParseCache {
                 // so the caret path must not build on it.
                 parseCache = nil
                 guard ((textView.text ?? "") as NSString).length > Self.debounceThresholdUTF16 else {
-                    restyle(textView)
+                    restyleAfterEdit(textView)
                     return
                 }
                 pendingRestyle = Task { [weak self, weak textView] in
                     try? await Task.sleep(for: .milliseconds(150))
                     guard !Task.isCancelled, let self, let textView else { return }
-                    restyle(textView)
+                    restyleAfterEdit(textView)
                 }
+            }
+
+            /// The storage's characters changed (its restyle comes later).
+            /// The cached parse is void at once, also for an edit that keeps
+            /// the length, and the layout positions move with the text: a
+            /// windowed restyle does not lay out the lines below again.
+            private func charactersEdited(_ edit: EditDelta) {
+                parseCache = nil
+                guard edit.changeInLength != 0 else { return }
+                codeRegions = edit.moved(codeRegions)
+                tableRegions = edit.moved(tableRegions)
+                tagChipRanges = edit.moved(tagChipRanges)
+                headingInfos = edit.moved(headingInfos)
+                frontmatterLength = edit.moved(frontmatterLength: frontmatterLength)
             }
 
             private func cursorParagraph(_ textView: UITextView) -> NSRange {
@@ -1534,15 +1682,37 @@ struct EditorParseCache {
                 scheduleRestyle(textView)
             }
 
+            /// Tab / Shift-Tab (hardware keyboard): the structure-aware indent.
+            /// A refusal is silent on iOS.
+            @discardableResult
+            func performIndent(outdent: Bool, on textView: UITextView) -> IndentOutcome {
+                let full = textView.text ?? ""
+                let selection = textView.selectedRange
+                let outcome = outdent
+                    ? ListIndentation.outdent(in: full, selection: selection)
+                    : ListIndentation.indent(in: full, selection: selection)
+                if case let .edit(edit) = outcome {
+                    textView.textStorage.replaceCharacters(in: edit.range, with: edit.replacement)
+                    textView.selectedRange = edit.selection
+                    restyle(textView)
+                    Task { @MainActor in text.wrappedValue = textView.text }
+                }
+                return outcome
+            }
+
             public func textView(
                 _ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText replacement: String
             ) -> Bool {
+                if replacement == "\t" {
+                    switch performIndent(outdent: false, on: textView) {
+                    case .edit, .refused: return false
+                    case .notApplicable: return true
+                    }
+                }
                 let full = textView.text ?? ""
                 let edit: EditResult? = switch replacement {
                 case "\n" where range.length == 0:
                     MarkdownEditing.newlineContinuation(in: full, selection: range)
-                case "\t":
-                    MarkdownEditing.indentListItems(in: full, selection: range, outdent: false)
                 default:
                     nil
                 }
@@ -1739,6 +1909,7 @@ struct EditorParseCache {
                     dimOutside: dimOutside,
                     foldRanges: cache.folds
                 )
+                styledStorage.revealMoved(in: storage, from: revealScope, to: scope)
                 revealScope = scope
             }
 
@@ -1756,7 +1927,7 @@ struct EditorParseCache {
                 guard let position = textView.closestPosition(to: point) else { return nil }
                 let index = textView.offset(from: textView.beginningOfDocument, to: position)
                 let text = textView.text ?? ""
-                let tokens = TaskCheckboxes.tokens(in: text, styled: MarkdownStyler.styleRanges(in: text))
+                let tokens = TaskCheckboxes.tokens(in: text, styled: MarkdownHighlighter.parse(text))
                 // A tap "on" the token includes its trailing edge.
                 return tokens.first {
                     NSLocationInRange(index, $0.range) || NSMaxRange($0.range) == index

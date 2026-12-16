@@ -387,17 +387,23 @@ struct TableEditingTests {
             #expect(coordinator.textView(textView, doCommandBy: #selector(NSResponder.insertNewline(_:))))
             #expect(textView.string == "- [ ] first\n- [ ] \n")
 
+            // Tab on the first item refuses; on the second it nests.
             textView.setSelectedRange(NSRange(location: 3, length: 0))
             #expect(coordinator.textView(textView, doCommandBy: #selector(NSResponder.insertTab(_:))))
-            #expect(textView.string.hasPrefix("  - [ ] first"))
+            #expect(textView.string == "- [ ] first\n- [ ] \n")
+            textView.setSelectedRange(NSRange(location: 18, length: 0))
+            #expect(coordinator.textView(textView, doCommandBy: #selector(NSResponder.insertTab(_:))))
+            #expect(textView.string == "- [ ] first\n  - [ ] \n")
         }
 
-        @Test func plainProseKeepsSystemTabAndReturn() {
+        @Test func plainProseTabMakesAListItemAndReturnStaysDefault() {
             let (textView, coordinator) = editor("just prose\n")
             textView.setSelectedRange(NSRange(location: 4, length: 0))
-            #expect(!coordinator.textView(textView, doCommandBy: #selector(NSResponder.insertTab(_:))))
             #expect(!coordinator.textView(textView, doCommandBy: #selector(NSResponder.insertNewline(_:))))
             #expect(textView.string == "just prose\n")
+            // Tab on prose makes a list item, never a code block.
+            #expect(coordinator.textView(textView, doCommandBy: #selector(NSResponder.insertTab(_:))))
+            #expect(textView.string == "- just prose\n")
         }
     }
 #endif
