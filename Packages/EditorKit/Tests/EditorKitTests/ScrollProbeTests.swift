@@ -140,6 +140,7 @@
 
             let scripts: [(String, [String])] = [
                 ("returns", ["RET", "a", "RET", "b", "RET", "c", "RET", "d", "RET", "e"]),
+                ("enclose", ["DEL", "DEL", "`", "`", "`", "RET", "BACK", "BACK"]),
                 ("plain", ["p", "l", "a", "i", "n"]),
                 ("bullets", ["-", " ", "a", "RET", "TAB", "b", "RET", "c"]),
                 ("bold", ["*", "*", "b", "o", "*", "*", " ", "x"]),
@@ -190,6 +191,8 @@
                                 var bottoms = [r(screenY(below + growth(view, sections, name, place, live), view))]
                                 switch key {
                                 case "RET": view.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+                                case "DEL": view.doCommand(by: #selector(NSResponder.deleteForward(_:)))
+                                case "BACK": view.doCommand(by: #selector(NSResponder.deleteBackward(_:)))
                                 case "TAB": view.doCommand(by: #selector(NSResponder.insertTab(_:)))
                                 default:
                                     view.insertText(key, replacementRange: view.selectedRange())
