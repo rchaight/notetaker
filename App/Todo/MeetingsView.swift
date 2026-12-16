@@ -212,7 +212,13 @@ struct MeetingsView: View {
                             let text = newDiscussText.trimmingCharacters(in: .whitespaces)
                             guard !text.isEmpty else { return }
                             newDiscussText = ""
-                            Task { _ = await service.addDiscussItem(person: person, text: text) }
+                            Task {
+                                // Not saved: give the text back.
+                                if await !service.addDiscussItem(person: person, text: text),
+                                   newDiscussText.isEmpty {
+                                    newDiscussText = text
+                                }
+                            }
                         }
                     }
                 }

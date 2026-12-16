@@ -21,6 +21,43 @@ struct VaultFileStoreTests {
         #expect(contents == "# Hello\n\n- [ ] task")
     }
 
+    @Test func startsWithTheStarterOnlyWhenThereIsNoFile() async throws {
+        let root = try makeTempRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = VaultFileStore()
+        let inbox = root.appendingPathComponent("Inbox.md")
+
+        #expect(try await store.readString(at: inbox, orStartWith: "# Inbox\n") == "# Inbox\n")
+        #expect(!FileManager.default.fileExists(atPath: inbox.path))
+        try await store.writeString("# Inbox\n- [ ] old\n", to: inbox)
+        #expect(try await store.readString(at: inbox, orStartWith: "# Inbox\n") == "# Inbox\n- [ ] old\n")
+    }
+
+    /// An existing note that can't be read must never look like a new one: the caller would
+    /// write the starter text over it.
+    @Test func unreadableFileThrowsInsteadOfStartingOver() async throws {
+        let root = try makeTempRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let inbox = root.appendingPathComponent("Inbox.md")
+        try Data([0x23, 0x20, 0xFF, 0xFE, 0x0A]).write(to: inbox) // not UTF-8
+
+        await #expect(throws: (any Error).self) {
+            try await VaultFileStore().readString(at: inbox, orStartWith: "# Inbox\n")
+        }
+    }
+
+    @Test func undownloadedPlaceholderThrowsInsteadOfStartingOver() async throws {
+        let root = try makeTempRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try Data("stub".utf8).write(to: root.appendingPathComponent(".Inbox.md.icloud"))
+
+        await #expect(throws: (any Error).self) {
+            try await VaultFileStore().readString(
+                at: root.appendingPathComponent("Inbox.md"), orStartWith: "# Inbox\n"
+            )
+        }
+    }
+
     @Test func writeCreatesIntermediateFolders() async throws {
         let root = try makeTempRoot()
         defer { try? FileManager.default.removeItem(at: root) }
