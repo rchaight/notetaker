@@ -53,12 +53,12 @@ import Testing
         """
 
         private func editor(
-            _ text: String, live: Bool
+            _ text: String, live: Bool, theme: MarkdownTheme = .default
         ) -> (MarkdownTextView, MarkdownEditor.Coordinator) {
             let box = Box()
             box.text = text
             let binding = Binding(get: { box.text }, set: { box.text = $0 })
-            let coordinator = MarkdownEditor.Coordinator(text: binding, theme: .default)
+            let coordinator = MarkdownEditor.Coordinator(text: binding, theme: theme)
             coordinator.livePreview = live
             let textView = MarkdownTextView.makeTextKit2()
             textView.frame = NSRect(x: 0, y: 0, width: 520, height: 640)
@@ -166,8 +166,18 @@ import Testing
         }
 
         @Test func aSourceEditIsNotAlignedLaterInLive() async {
-            let (textView, coordinator) = editor(misaligned, live: false)
-            await editTableAndLeave(textView, coordinator)
+            // The order that needs the cleared anchor: caret in the table in
+            // Live, switch to Source, edit, back to Live, move within the
+            // table, then out.
+            let (textView, coordinator) = editor(misaligned, live: true)
+            caret(textView, coordinator, at: "Ada")
+            coordinator.livePreview = false
+            coordinator.restyle(textView)
+            let cell = (textView.string as NSString).range(of: "Ada")
+            textView.insertText("Adam", replacementRange: cell)
+            coordinator.restyle(textView)
+            caret(textView, coordinator, at: "Adam")
+            caret(textView, coordinator, at: "tail")
             let typed = textView.string
             coordinator.livePreview = true
             coordinator.restyle(textView)
@@ -179,6 +189,64 @@ import Testing
             }
             try? await Task.sleep(for: .milliseconds(100))
             #expect(textView.string == typed)
+        }
+
+        // MARK: reused (cached) editor
+
+        /// What `makeNSView`'s cached branch and `updateNSView` both do:
+        /// the coordinator already carries the new mode and theme.
+        @Test func cachedEditorIntoSourceIsFullyRestyledBeforeAnyEdit() throws {
+            let (textView, coordinator) = editor(note, live: true)
+            let fresh = editor(note, live: false).0
+            coordinator.livePreview = false
+            #expect(coordinator.restyleIfStale(textView))
+            #expect(try attributeDump(#require(textView.textStorage)) == attributeDump(#require(fresh.textStorage)))
+            #expect(names(textView).isSubset(of: plain), "\(names(textView))")
+        }
+
+        @Test func cachedEditorIntoLiveIsFullyRestyledBeforeAnyEdit() throws {
+            let (textView, coordinator) = editor(note, live: false)
+            let fresh = editor(note, live: true).0
+            coordinator.livePreview = true
+            #expect(coordinator.restyleIfStale(textView))
+            #expect(try attributeDump(#require(textView.textStorage)) == attributeDump(#require(fresh.textStorage)))
+            #expect(decorations.isSubset(of: names(textView)))
+        }
+
+        @Test func aFontSizeChangeAcrossTheCachedPathIsApplied() throws {
+            let (textView, coordinator) = editor(note, live: true)
+            var bigger = MarkdownTheme.default
+            bigger.baseFontSize += 6
+            let fresh = editor(note, live: true, theme: bigger).0
+            coordinator.theme = bigger
+            #expect(coordinator.restyleIfStale(textView))
+            #expect(try attributeDump(#require(textView.textStorage)) == attributeDump(#require(fresh.textStorage)))
+        }
+
+        @Test func aCachedEditorWithNothingChangedIsNotRestyled() {
+            let (textView, coordinator) = editor(note, live: true)
+            let marker = NSAttributedString.Key("sourceDecorationTestMarker")
+            textView.textStorage?.addAttribute(
+                marker, value: 1, range: NSRange(location: 0, length: 3)
+            )
+            #expect(!coordinator.restyleIfStale(textView))
+            #expect(textView.textStorage?.attribute(marker, at: 0, effectiveRange: nil) != nil)
+        }
+
+        /// Two windows share the coordinator: one's update must not consume
+        /// the other's pending change.
+        @Test func eachStorageIsJudgedOnItsOwnRecord() {
+            let (first, coordinator) = editor(note, live: true)
+            let second = MarkdownTextView.makeTextKit2()
+            second.textContentStorage?.delegate = coordinator
+            second.textLayoutManager?.delegate = coordinator
+            second.string = note
+            coordinator.restyle(second)
+            coordinator.livePreview = false
+            #expect(coordinator.restyleIfStale(first))
+            #expect(coordinator.restyleIfStale(second))
+            #expect(!coordinator.restyleIfStale(first))
+            #expect(!coordinator.restyleIfStale(second))
         }
 
         @Test func alignTableCommandIsModeIndependent() {
