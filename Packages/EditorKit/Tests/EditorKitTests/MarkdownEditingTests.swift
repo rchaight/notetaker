@@ -203,24 +203,40 @@ struct ListTypingTests {
         #expect(text == "  - nested\n  - ")
     }
 
-    @Test func tabIndentsAndShiftTabOutdents() throws {
-        let edit = try #require(MarkdownEditing.indentListItems(
-            in: "- one\n- two", selection: NSRange(location: 0, length: 11), outdent: false
+    @Test func tabNestsUnderThePreviousItemAndShiftTabRestores() throws {
+        let original = "- one\n- two"
+        let edit = try #require(MarkdownEditing.apply(
+            .indent,
+            to: original,
+            selection: NSRange(location: 8, length: 0)
         ))
-        let indented = ("- one\n- two" as NSString).replacingCharacters(in: edit.range, with: edit.replacement)
-        #expect(indented == "  - one\n  - two")
+        let indented = (original as NSString).replacingCharacters(in: edit.range, with: edit.replacement)
+        #expect(indented == "- one\n  - two")
 
-        let back = try #require(MarkdownEditing.indentListItems(
-            in: indented, selection: NSRange(location: 0, length: (indented as NSString).length), outdent: true
+        let back = try #require(MarkdownEditing.apply(
+            .outdent,
+            to: indented,
+            selection: NSRange(location: 10, length: 0)
         ))
         let outdented = (indented as NSString).replacingCharacters(in: back.range, with: back.replacement)
-        #expect(outdented == "- one\n- two")
+        #expect(outdented == original)
     }
 
-    @Test func tabOnPlainTextIsDefault() {
-        #expect(MarkdownEditing.indentListItems(
-            in: "no list here", selection: NSRange(location: 3, length: 0), outdent: false
-        ) == nil)
+    @Test func tabOnTheFirstItemIsRefusedNotApplied() {
+        #expect(MarkdownEditing.apply(.indent, to: "- one\n- two", selection: NSRange(location: 2, length: 0)) == nil)
+    }
+
+    @Test func returnOnEmptyNestedItemOutdentsOneLevel() throws {
+        let (text, selection) = try #require(applyNewline("- a\n  - ", cursor: 8))
+        #expect(text == "- a\n- ")
+        #expect(selection.location == 6)
+        let (again, _) = try #require(applyNewline("- a\n- ", cursor: 6))
+        #expect(again == "- a\n")
+    }
+
+    @Test func returnOnEmptyNestedTaskKeepsTheMarker() throws {
+        let (text, _) = try #require(applyNewline("- [ ] a\n  - [ ] ", cursor: 16))
+        #expect(text == "- [ ] a\n- [ ] ")
     }
 }
 
@@ -637,7 +653,8 @@ struct SubstringCompletionTests {
     @Test func nestedTaskLinesIndentByLevel() {
         let text = "- [ ] parent\n  - [ ] child\n    - [ ] grandchild\nplain\n"
         let storage = NSTextStorage(string: text)
-        MarkdownHighlighter.highlight(storage)
+        // Live: Source adds no first-line indent (editor-modes/05).
+        MarkdownHighlighter.highlight(storage, reveal: RevealScope.at(NSRange(location: 0, length: 0), in: text))
         let ns = text as NSString
 
         func indent(of marker: String) -> CGFloat {
