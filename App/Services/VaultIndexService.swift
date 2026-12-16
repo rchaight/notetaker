@@ -536,7 +536,9 @@ final class VaultIndexService {
         guard let root, let indexer else { return false }
         guard let line = await Self.quickAddLine(for: input) else { return false }
         let inbox = root.appendingPathComponent("Inbox.md")
-        let existing = await (try? store.readString(at: inbox)) ?? "# Inbox\n"
+        // An Inbox that exists but can't be read is left alone: the add fails.
+        guard let existing = try? await store.readString(at: inbox, orStartWith: "# Inbox\n")
+        else { return false }
         let updated = (existing.hasSuffix("\n") ? existing : existing + "\n")
             + line + "\n"
         do {
@@ -605,11 +607,10 @@ final class VaultIndexService {
                   contents: contents, anchorLine: task.line, expectedRawLine: task.rawLine
               )
         else {
-            try? await indexer.index(
-                noteId: task.noteId,
-                contents: (try? store.readString(at: url)) ?? "",
-                modifiedAt: nil
-            )
+            // Unreadable: keep what the index has rather than index the note as empty.
+            if let contents = try? await store.readString(at: url) {
+                try? indexer.index(noteId: task.noteId, contents: contents, modifiedAt: nil)
+            }
             tasksVersion += 1
             return
         }
@@ -1201,9 +1202,19 @@ final class VaultIndexService {
         guard let root, let indexer else { return }
         let folder = root.appendingPathComponent("Meetings", isDirectory: true)
         try? await store.createFolder(at: folder)
-        let noteId = "Meetings/\(person).md"
-        let url = root.appendingPathComponent("Meetings").appendingPathComponent(person + ".md")
-        let existing = await (try? store.readString(at: url)) ?? "# \(person)\n"
+        var name = person + ".md"
+        var existing = "# \(person)\n"
+        do {
+            existing = try await store.readString(
+                at: folder.appendingPathComponent(name), orStartWith: existing
+            )
+        } catch {
+            // Their note exists but can't be read. The covered items are already checked off, so
+            // keep the log in a new note beside it: never over the note, never dropped.
+            name = VaultNaming.uniqueFileName(base: person, ext: "md", in: folder)
+        }
+        let noteId = "Meetings/\(name)"
+        let url = folder.appendingPathComponent(name)
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd"
@@ -1284,7 +1295,8 @@ final class VaultIndexService {
         try? await store.createFolder(at: folder)
         let noteId = "Meetings/\(person).md"
         let url = folder.appendingPathComponent(person + ".md")
-        let existing = await (try? store.readString(at: url)) ?? "# \(person)\n"
+        guard let existing = try? await store.readString(at: url, orStartWith: "# \(person)\n")
+        else { return false }
         let line = "- [ ] \(text.trimmingCharacters(in: .whitespaces)) @\(person) ?discuss"
         let updated = (existing.hasSuffix("\n") ? existing : existing + "\n") + line + "\n"
         do {
@@ -1417,8 +1429,8 @@ final class VaultIndexService {
             nil
         }
 
-        if let updated {
-            try? await store.writeString(updated, to: url)
+        // A failed write indexes what is still on disk, so the task stays open in every list.
+        if let updated, await (try? store.writeString(updated, to: url)) != nil {
             try? indexer.index(noteId: task.noteId, contents: updated, modifiedAt: nil)
             onNoteMutated?(task.noteId)
         } else {

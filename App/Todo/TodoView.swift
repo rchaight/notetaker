@@ -755,10 +755,15 @@ struct TodoView: View {
         showingQuickAdd = false
         quickAddText = ""
         Task {
-            if destination == "Inbox.md" {
+            let added = if destination == "Inbox.md" {
                 await service.quickAdd(input)
             } else {
-                _ = await service.addTask(to: destination, input: input)
+                await service.addTask(to: destination, input: input)
+            }
+            // Not saved (the note can't be read or written): bring the sheet back with the text.
+            if !added, !showingQuickAdd {
+                quickAddText = input
+                showingQuickAdd = true
             }
         }
     }

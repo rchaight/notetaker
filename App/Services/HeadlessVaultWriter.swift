@@ -29,7 +29,9 @@ enum HeadlessVaultWriter {
         guard let root = await vaultRoot(),
               let line = QuickAddParser.parse(input)?.markdownLine else { return false }
         let inbox = root.appendingPathComponent("Inbox.md")
-        let existing = await (try? store.readString(at: inbox)) ?? "# Inbox\n"
+        // An Inbox that exists but can't be read is left alone: the add fails.
+        guard let existing = try? await store.readString(at: inbox, orStartWith: "# Inbox\n")
+        else { return false }
         let updated = (existing.hasSuffix("\n") ? existing : existing + "\n") + line + "\n"
         return await (try? store.writeString(updated, to: inbox)) != nil
     }
