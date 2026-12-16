@@ -29,6 +29,21 @@ public struct VaultFileStore: Sendable {
         }
     }
 
+    /// The file's contents, or `starter` when there is no such file yet: the read half of every
+    /// "append to this note, creating it on first use". Throws when the file exists (or is an
+    /// undownloaded iCloud placeholder) but can't be read. Treating that as "new" would replace
+    /// the whole note with the starter text, on every synced device.
+    public func readString(at url: URL, orStartWith starter: String) async throws -> String {
+        do {
+            return try await readString(at: url)
+        } catch {
+            if VaultNaming.isTaken(url) {
+                throw error
+            }
+            return starter
+        }
+    }
+
     /// Coordinated atomic write, creating intermediate folders as needed.
     public func writeString(_ contents: String, to url: URL) async throws {
         try await coordinatedWrite(at: url, options: .forReplacing) { actualURL in
