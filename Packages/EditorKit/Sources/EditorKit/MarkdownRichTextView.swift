@@ -91,11 +91,92 @@ import UniformTypeIdentifiers
             }
             if coordinator != nil, string as? String == "`", target == selectedRange(), !hasMarkedText(),
                let edit = FenceTyping.backtick(in: self.string, selection: target) {
-                super.insertText(edit.replacement, replacementRange: edit.range)
-                setSelectedRange(edit.selection)
+                scrollingNoFurtherThanTheCaret {
+                    super.insertText(edit.replacement, replacementRange: edit.range)
+                    setSelectedRange(edit.selection)
+                }
                 return
             }
-            super.insertText(string, replacementRange: replacementRange)
+            scrollingNoFurtherThanTheCaret {
+                super.insertText(string, replacementRange: replacementRange)
+            }
+        }
+
+        // MARK: - Holding the page still
+
+        /// How far `keepingCaretInPlace` moved the page during one insertion.
+        private var placeShift: CGFloat = 0
+
+        /// The caret's line in view coordinates.
+        func caretRect() -> NSRect? {
+            guard let layout = textLayoutManager, let content = layout.textContentManager,
+                  let location = content.location(
+                      content.documentRange.location, offsetBy: selectedRange().location
+                  )
+            else { return nil }
+            var rect: NSRect?
+            layout.enumerateTextSegments(
+                in: NSTextRange(location: location), type: .standard, options: [.rangeNotRequired]
+            ) { _, frame, _, _ in
+                rect = frame
+                return false
+            }
+            let origin = textContainerOrigin
+            return rect?.offsetBy(dx: origin.x, dy: origin.y)
+        }
+
+        /// The caret's rect when its line is in view.
+        private func visibleCaretRect(in clip: NSClipView) -> NSRect? {
+            guard let caret = caretRect(), caret.maxY > clip.bounds.minY, caret.minY < clip.bounds.maxY
+            else { return nil }
+            return caret
+        }
+
+        private func scrollPage(_ clip: NSClipView, to y: CGFloat) {
+            let wanted = NSRect(origin: NSPoint(x: clip.bounds.origin.x, y: y), size: clip.bounds.size)
+            let target = clip.constrainBoundsRect(wanted).origin
+            guard abs(target.y - clip.bounds.origin.y) >= 0.5 else { return }
+            clip.scroll(to: target)
+            enclosingScrollView?.reflectScrolledClipView(clip)
+        }
+
+        /// Runs an insertion and shows the caret with the smallest scroll
+        /// that does. AppKit centres a caret that leaves the visible area, so
+        /// Return on the last visible line threw the page up half a screen.
+        /// A caret that was out of view before keeps AppKit's scroll.
+        private func scrollingNoFurtherThanTheCaret(_ insert: () -> Void) {
+            guard let clip = enclosingScrollView?.contentView, visibleCaretRect(in: clip) != nil else {
+                insert()
+                return
+            }
+            let before = clip.bounds.origin.y
+            placeShift = 0
+            insert()
+            guard let caret = caretRect() else { return }
+            let margin = textContainerInset.height
+            let insets = clip.contentInsets
+            var y = before + placeShift
+            y = max(y, caret.maxY + margin - (clip.bounds.height - insets.bottom))
+            y = min(y, caret.minY - margin - insets.top)
+            scrollPage(clip, to: y)
+        }
+
+        /// Runs a restyle and puts the caret's line back where it was on
+        /// screen. Restyling many lines makes TextKit estimate the heights
+        /// above the visible area afresh, which moved the page by hundreds of
+        /// points. Nothing to hold when the caret is out of view.
+        func keepingCaretInPlace(_ restyle: () -> Void) {
+            guard let clip = enclosingScrollView?.contentView, let before = visibleCaretRect(in: clip) else {
+                restyle()
+                return
+            }
+            let origin = clip.bounds.origin.y
+            restyle()
+            textLayoutManager?.textViewportLayoutController.layoutViewport()
+            guard let after = caretRect() else { return }
+            let y = origin + after.minY - before.minY
+            placeShift += y - origin
+            scrollPage(clip, to: y)
         }
 
         private func applyColumnInset() {

@@ -366,8 +366,8 @@ struct EditorParseCache {
             /// approximately styled, which shows; so the size alone does not
             /// decide.
             private static let debounceThresholdUTF16 = 20000
-            /// Half a 60 Hz frame. Tests set it to force either path.
-            var parseBudget: Duration = .milliseconds(8)
+            /// One 60 Hz frame. Tests set it to force either path.
+            var parseBudget: Duration = .milliseconds(16)
             private var lastParseTime: Duration = .zero
 
             init(text: Binding<String>, theme: MarkdownTheme) {
@@ -477,7 +477,15 @@ struct EditorParseCache {
             /// After a text edit: the same result, written only where the
             /// edit can have changed something.
             func restyleAfterEdit(_ textView: NSTextView) {
-                restyle(textView, afterEdit: true)
+                holdingThePage(textView) { restyle(textView, afterEdit: true) }
+            }
+
+            private func holdingThePage(_ textView: NSTextView, _ restyle: () -> Void) {
+                if let textView = textView as? MarkdownTextView {
+                    textView.keepingCaretInPlace(restyle)
+                } else {
+                    restyle()
+                }
             }
 
             private func restyle(_ textView: NSTextView, afterEdit: Bool) {
@@ -795,7 +803,7 @@ struct EditorParseCache {
                     if cursor != lastCursorLine {
                         // The dim region moved with the paragraph: whole-
                         // document pass.
-                        restyle(textView)
+                        holdingThePage(textView) { restyle(textView) }
                     } else {
                         // Same paragraph, so the dim region is unchanged —
                         // exactly updateReveal's precondition — and the
@@ -1626,8 +1634,8 @@ struct EditorParseCache {
             /// `parseBudget` is restyled after a typing pause (see the Mac
             /// coordinator).
             private static let debounceThresholdUTF16 = 20000
-            /// Half a 60 Hz frame.
-            var parseBudget: Duration = .milliseconds(8)
+            /// One 60 Hz frame.
+            var parseBudget: Duration = .milliseconds(16)
             private var lastParseTime: Duration = .zero
 
             init(text: Binding<String>, theme: MarkdownTheme) {

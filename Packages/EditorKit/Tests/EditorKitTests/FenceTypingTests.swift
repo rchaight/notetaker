@@ -164,6 +164,41 @@ struct FenceTypingTests {
             #expect(font(caret: 0) == font(caret: fence))
         }
 
+        /// Return on the last visible line scrolls by that line, not by half
+        /// a page.
+        @Test func thePageMovesNoFurtherThanTheCaret() throws {
+            let text = String(repeating: "A paragraph of plain words.\n\n", count: 200)
+            let (textView, _) = editor(text, caret: 0)
+            let window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 600, height: 400),
+                styleMask: [.titled], backing: .buffered, defer: false
+            )
+            window.isReleasedWhenClosed = false
+            let scroller = NSScrollView(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
+            textView.isVerticallyResizable = true
+            textView.maxSize = NSSize(width: 600, height: CGFloat.greatestFiniteMagnitude)
+            scroller.documentView = textView
+            window.contentView?.addSubview(scroller)
+            Self.keepAlive.append(contentsOf: [window, scroller] as [Any])
+            let layout = try #require(textView.textLayoutManager)
+            layout.ensureLayout(for: layout.documentRange)
+            let clip = scroller.contentView
+            let middle = (text as NSString).length / 2
+            let line = (text as NSString).range(
+                of: "\n\n", options: [], range: NSRange(location: middle, length: 200)
+            ).location + 1
+            textView.setSelectedRange(NSRange(location: line, length: 0))
+            let caret = try #require(textView.caretRect())
+            clip.scroll(to: NSPoint(x: 0, y: caret.maxY + 2 - clip.bounds.height))
+            let before = clip.bounds.origin.y
+            for _ in 0 ..< 3 {
+                press("\n", in: textView)
+            }
+            let after = try #require(textView.caretRect())
+            #expect(after.maxY <= clip.bounds.maxY, "the caret is in view")
+            #expect(clip.bounds.origin.y - before < 100, "moved \(clip.bounds.origin.y - before)")
+        }
+
         @Test func backspaceTakesTheFenceBack() {
             let (textView, _) = editor("intro\n\n" + below, caret: 7)
             for key in ["`", "`", "`"] {
