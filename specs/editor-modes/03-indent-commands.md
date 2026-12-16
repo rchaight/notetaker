@@ -153,3 +153,13 @@ The `insertNewline` case is unchanged (it already calls `newlineContinuation`).
 ## Builder model
 
 sonnet. Acceptance 1 and 7 are the judges; do not special-case fixtures to pass them.
+
+## Review follow-ups (2026-12-16, after the round-3 pass; none blocking)
+
+PR #26 passed at `c0fd750`. Take these with spec 04, which adds the iPhone buttons on the same code.
+
+1. **Blank lines inside indented code end the subtree early** (`subtreeEnd`). Usually the parser check then refuses (a needless beep). With two blank lines after the code, a following paragraph can stay behind and move to the item above; no text is lost. Fix: skip blank lines before the kind switch.
+2. **A fence the scan sees but the parser rejects** (for example `` ```a``` note ``) makes later list items scan as plain text, so Tab gives `- - b`. Visible, but iOS has no undo for it. Fix: refuse, or rescan with that opener as plain.
+3. **Tests with an exact outcome** are missing for: a task with text, an item with a continuation line, un-nesting a numbered child, and a list in a note that has a table and a fence elsewhere.
+4. **Owner decision:** Tab on an empty line directly under a paragraph beeps, because `- ` there reads as a heading underline until something is typed. Allow it instead once spec 06's single-dash rule has removed the heading flash?
+5. The header comment in `ListIndentation.swift` and PROGRESS row 267 still describe the older check.
