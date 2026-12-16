@@ -181,7 +181,8 @@ public struct TodayModel: Equatable, Sendable {
         func prio(_ t: TodayTask) -> Int {
             t.priority ?? Int.max
         }
-        let overdue = input.tasks.filter { $0.bucket == .overdue }.sorted {
+        // Another day has no Overdue section; ignore `.overdue` tasks defensively.
+        let overdue = input.tasks.filter { isToday && $0.bucket == .overdue }.sorted {
             (prio($0), $0.dueDay ?? "", $0.noteId, $0.line)
                 < (prio($1), $1.dueDay ?? "", $1.noteId, $1.line)
         }
@@ -201,7 +202,7 @@ public struct TodayModel: Equatable, Sendable {
             )
         }
 
-        let remaining = timed.filter { !isToday || $0.end > now }.count
+        let remaining = timed.filter { $0.status != .canceled && (!isToday || $0.end > now) }.count
         return TodayModel(
             dayKey: dayKey, dayOffset: offset, isToday: isToday,
             availability: input.availability, allDayEvents: allDay, timeline: timeline,

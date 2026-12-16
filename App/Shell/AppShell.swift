@@ -23,6 +23,10 @@ struct AppShell: View {
     @State private var showingPalette = false
     /// Ribbon → tab signals: incrementing pops the matching sheet.
     @State private var quickAddSignal = 0
+    #if os(iOS)
+        /// Bumped when the Today tab is re-tapped; TodayView returns to today.
+        @State private var todayResetSignal = 0
+    #endif
     @State private var newProjectSignal = 0
     #if os(iOS)
         /// Which Browse destination is showing (nil = the Browse list). Lives here, outside the
@@ -440,6 +444,9 @@ struct AppShell: View {
                     if newValue == "browse", selectedTab == "browse" {
                         browseDestination = nil
                     }
+                    if newValue == "today", selectedTab == "today" {
+                        todayResetSignal += 1
+                    }
                     selectedTab = newValue
                 }
             )
@@ -454,9 +461,21 @@ struct AppShell: View {
             browseDestination = nil
         }
 
-        /// spec ux-phase3/03 replaces this with TodayView
         private var todayTab: some View {
-            calendarTab
+            TodayView(
+                service: indexService,
+                extrasStore: extrasStore,
+                notesModel: notesModel,
+                resetSignal: todayResetSignal,
+                openNote: { id, line in
+                    notesModel.openNote(id, jumpToLine: line)
+                    selectedTab = "notes"
+                },
+                openDailyNote: { date in
+                    notesModel.openDailyNote(for: date)
+                    selectedTab = "notes"
+                }
+            )
         }
 
         @ViewBuilder private var browseTab: some View {
