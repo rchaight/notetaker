@@ -437,7 +437,14 @@ struct EditorParseCache {
             /// editor and a second window share this coordinator, so the
             /// record is per storage, never a coordinator-wide flag that
             /// the first window to update would consume.
-            private let styledWith = NSMapTable<NSTextStorage, StyleKeyBox>.weakToStrongObjects()
+            /// Keyed by identity: NSTextStorage hashes and compares by its
+            /// contents, so a default map table would lose the record at
+            /// the first keystroke. A storage with no record has never been
+            /// styled here and gets a full pass; one that was styled and
+            /// then edited keeps its record (the edit path restyles it).
+            private let styledWith = NSMapTable<NSTextStorage, StyleKeyBox>(
+                keyOptions: [.weakMemory, .objectPointerPersonality], valueOptions: .strongMemory
+            )
 
             var currentStyleKey: StyleKey {
                 StyleKey(

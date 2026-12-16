@@ -235,6 +235,75 @@ import Testing
 
         /// Two windows share the coordinator: one's update must not consume
         /// the other's pending change.
+        // MARK: the record survives edits
+
+        /// Attribute writes the storage reports while it is listened to.
+        private final class AttributeRecorder: NSObject {
+            private(set) var edits: [NSRange] = []
+
+            init(_ storage: NSTextStorage) {
+                super.init()
+                NotificationCenter.default.addObserver(
+                    self, selector: #selector(processed(_:)),
+                    name: NSTextStorage.didProcessEditingNotification, object: storage
+                )
+            }
+
+            func stop() {
+                NotificationCenter.default.removeObserver(self)
+            }
+
+            @objc private func processed(_ notification: Notification) {
+                guard let storage = notification.object as? NSTextStorage,
+                      storage.editedMask.contains(.editedAttributes) else { return }
+                edits.append(storage.editedRange)
+            }
+        }
+
+        @Test func anEditedStorageIsNotStale() throws {
+            let (textView, coordinator) = editor(note, live: true)
+            let storage = try #require(textView.textStorage)
+            storage.replaceCharacters(in: NSRange(location: storage.length, length: 0), with: " more")
+            let recorder = AttributeRecorder(storage)
+            #expect(!coordinator.restyleIfStale(textView))
+            recorder.stop()
+            #expect(recorder.edits.isEmpty)
+        }
+
+        @Test func aLongNoteKeepsItsWindowedRestyleAfterAnUpdateInTheDebounceWindow() throws {
+            let paragraph = "A paragraph of **bold** and `code` words, with a #tag and more text.\n\n"
+            let text = String(repeating: paragraph, count: 400)
+            #expect((text as NSString).length > 20000)
+            let (textView, coordinator) = editor(text, live: true)
+            let storage = try #require(textView.textStorage)
+            let caret = (text as NSString).length / 2
+            textView.setSelectedRange(NSRange(location: caret, length: 0))
+            textView.insertText("x", replacementRange: NSRange(location: caret, length: 0))
+            if coordinator.text.wrappedValue != textView.string {
+                coordinator.textDidChange(Notification(name: NSText.didChangeNotification, object: textView))
+            }
+            let recorder = AttributeRecorder(storage)
+            // updateNSView inside the 150 ms window.
+            #expect(!coordinator.restyleIfStale(textView))
+            coordinator.restyleAfterEdit(textView)
+            recorder.stop()
+            let written = recorder.edits.reduce(0) { $0 + $1.length }
+            #expect(!recorder.edits.isEmpty)
+            #expect(written < storage.length / 2, "wrote \(written) of \(storage.length)")
+        }
+
+        @Test func identicalStoragesKeepSeparateRecords() throws {
+            let (first, coordinator) = editor(note, live: true)
+            let second = MarkdownTextView.makeTextKit2()
+            second.string = note
+            // Same text, same attributes: nothing but identity tells them apart.
+            try second.textStorage?
+                .setAttributedString(NSAttributedString(attributedString: #require(first.textStorage)))
+            #expect(coordinator.restyleIfStale(second))
+            #expect(!coordinator.restyleIfStale(first))
+            #expect(!coordinator.restyleIfStale(second))
+        }
+
         @Test func eachStorageIsJudgedOnItsOwnRecord() {
             let (first, coordinator) = editor(note, live: true)
             let second = MarkdownTextView.makeTextKit2()
