@@ -269,6 +269,112 @@ struct ListIndentationTests {
         }
     }
 
+    // MARK: - Round-1 critique: tables, code whitespace, multi-item restart
+
+    private static let tableFixtures: [String] = [
+        "| a | b |\n| --- | --- |\n| 1 | 2 |",
+        "a | b\n--- | ---\n1 | 2",
+        "prose\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\nafter",
+    ]
+
+    @Test func tableRowsAreNeverBulletedOrReindented() {
+        for text in Self.tableFixtures {
+            let starts = lineStarts(text)
+            let length = (text as NSString).length
+            for (line, start) in starts.enumerated() {
+                let end = line + 1 < starts.count ? starts[line + 1] - 1 : length
+                let isTableLine = text.split(separator: "\n", omittingEmptySubsequences: false)[line].contains("|")
+                    || text.split(separator: "\n", omittingEmptySubsequences: false)[line].contains("---")
+                guard isTableLine else { continue }
+                for position in [start, end] {
+                    let selection = NSRange(location: position, length: 0)
+                    #expect(
+                        ListIndentation.indent(in: text, selection: selection) == .refused,
+                        "tab \(text.debugDescription) line \(line)"
+                    )
+                    #expect(
+                        ListIndentation.outdent(in: text, selection: selection) == .refused,
+                        "shift-tab \(text.debugDescription) line \(line)"
+                    )
+                }
+            }
+        }
+    }
+
+    @Test func aSelectionFromProseIntoATableIsRefusedWhole() {
+        let text = Self.tableFixtures[2]
+        let selection = NSRange(location: 0, length: (text as NSString).length - 5)
+        #expect(ListIndentation.indent(in: text, selection: selection) == .refused)
+        #expect(ListIndentation.outdent(in: text, selection: selection) == .refused)
+    }
+
+    @Test func tabsInsideCodeInAMovedSubtreeSurvive() throws {
+        let fenced = "- a\n- b\n  ```make\n  \tcc x.c\n  ```\n- c"
+        let indentedCode = "- a\n- b\n\n      \tcode\n- c"
+        for text in [fenced, indentedCode] {
+            let moved = try #require(applied(
+                ListIndentation.indent(in: text, selection: caret(line: 1, in: text)), to: text
+            ))
+            #expect(moved.contains("\tcc x.c") || moved.contains("\tcode"), "\(moved.debugDescription)")
+            #expect(moved.components(separatedBy: "\t").count == text.components(separatedBy: "\t").count)
+            #expect(snapshot(moved).codeBlocks == snapshot(text).codeBlocks)
+            let back = applied(ListIndentation.outdent(in: moved, selection: caret(line: 1, in: moved)), to: moved)
+            #expect(back == text, "round trip \(text.debugDescription)")
+        }
+    }
+
+    @Test func outdentRefusesRatherThanSplitATabInCode() {
+        // The code line's only indentation is a tab; removing two columns
+        // would cut it in half, so the whole move is refused.
+        let text = "- a\n  - b\n    ```\n\tcode\n    ```"
+        #expect(ListIndentation.outdent(in: text, selection: caret(line: 1, in: text)) == .refused)
+    }
+
+    @Test func multiItemOutdentRestartsTheNewFirstChild() throws {
+        let text = "1. a\n   1. b\n   2. c\n   3. d"
+        let selection = NSRange(location: lineStarts(text)[1], length: 12)
+        let after = try #require(applied(ListIndentation.outdent(in: text, selection: selection), to: text))
+        #expect(after == "1. a\n1. b\n2. c\n   1. d")
+        let now = snapshot(after)
+        #expect(now.depths[1] == 0)
+        #expect(now.depths[2] == 0)
+        #expect(now.depths[3] == 1)
+        #expect(now.listItems == 4)
+    }
+
+    @Test func multiLineSelectionsNeverAddACodeBlockOrChangeContent() {
+        for text in Self.listFixtures + Self.otherFixtures + Self.tableFixtures {
+            let before = snapshot(text).codeBlocks
+            let starts = lineStarts(text)
+            let length = (text as NSString).length
+            for from in starts.indices {
+                for to in from ..< starts.count {
+                    let end = to + 1 < starts.count ? starts[to + 1] - 1 : length
+                    let selection = NSRange(location: starts[from], length: end - starts[from])
+                    for outdent in [false, true] {
+                        let outcome = outdent
+                            ? ListIndentation.outdent(in: text, selection: selection)
+                            : ListIndentation.indent(in: text, selection: selection)
+                        guard let after = applied(outcome, to: text) else { continue }
+                        #expect(snapshot(after).codeBlocks <= before, "\(text.debugDescription) \(from)-\(to)")
+                        let old = text.components(separatedBy: "\n")
+                        let new = after.components(separatedBy: "\n")
+                        #expect(old.count == new.count)
+                        for (a, b) in zip(old, new) {
+                            #expect(contentOnly(a) == contentOnly(b), "\(text.debugDescription) \(from)-\(to)")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// A line without its leading whitespace, list bullet and ordered number.
+    private func contentOnly(_ line: String) -> String {
+        normalizingNumbers(line)
+            .replacingOccurrences(of: "^[ \\t]*(- )?", with: "", options: .regularExpression)
+    }
+
     // MARK: - Acceptance 8: selection
 
     @Test func caretStaysOnItsCharacter() throws {
