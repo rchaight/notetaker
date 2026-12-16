@@ -568,7 +568,11 @@ public enum ListIndentation {
         addedItems: Int, itemsMayChange: Bool, codeMayChange: Bool
     ) -> IndentOutcome {
         let now = MarkdownStructure.parse(ns.replacingCharacters(in: edit.range, with: edit.replacement))
-        guard now.codeLiterals.count == original.codeLiterals.count else { return .refused }
+        // Dedenting code may take it out of being code; nothing may become code.
+        let countHolds = codeMayChange
+            ? now.codeLiterals.count <= original.codeLiterals.count
+            : now.codeLiterals.count == original.codeLiterals.count
+        guard countHolds else { return .refused }
         if !codeMayChange, now.codeLiterals != original.codeLiterals || now.codeOwners != original.codeOwners {
             return .refused
         }

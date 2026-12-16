@@ -401,7 +401,11 @@ struct ListIndentationTests {
         let b = MarkdownStructure.parse(after)
         #expect(a.tableCells == b.tableCells, "tables \(text.debugDescription) -> \(after.debugDescription)")
         #expect(a.tableOwners == b.tableOwners, "table owners \(text.debugDescription)")
-        #expect(a.codeLiterals.count == b.codeLiterals.count, "code count \(text.debugDescription)")
+        if outdent {
+            #expect(b.codeLiterals.count <= a.codeLiterals.count, "code count \(text.debugDescription)")
+        } else {
+            #expect(b.codeLiterals.count == a.codeLiterals.count, "code count \(text.debugDescription)")
+        }
         let starts = lineStarts(text)
         let length = (text as NSString).length
         func lineIndex(_ p: Int) -> Int {
