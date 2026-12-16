@@ -69,6 +69,11 @@ public struct RevealScope: Equatable, Sendable {
 /// parse. Attribute-only edits: never mutates characters, so calling this
 /// from a text-change callback cannot recurse.
 public enum MarkdownHighlighter {
+    /// The editor's one parse: every styled pass and lookup starts here.
+    public static func parse(_ text: String) -> [StyledRange] {
+        MarkdownStyler.styleRanges(in: text)
+    }
+
     /// - Parameter styled: a parse of `storage`'s text the caller already
     ///   has (the editor's coordinator caches one); nil parses here.
     /// - Parameter groups: marker groups for that parse; nil derives them.
@@ -90,7 +95,7 @@ public enum MarkdownHighlighter {
         foldRanges: [NSRange] = []
     ) -> [StyledRange] {
         let text = storage.string
-        let parsed = styled ?? MarkdownStyler.styleRanges(in: text)
+        let parsed = styled ?? parse(text)
         let fullRange = NSRange(location: 0, length: (text as NSString).length)
 
         storage.beginEditing()
@@ -158,6 +163,73 @@ public enum MarkdownHighlighter {
         return true
     }
 
+    /// Re-styles `storage` (which already holds `new.text`) after a text
+    /// edit. Writes only the windows `EditRestyle` finds dirty when it can;
+    /// otherwise runs the full pass. Either way the attributes end up the
+    /// same. Returns the windows it wrote (the full range for a full pass).
+    ///
+    /// - Parameter old: what `storage` was last styled from; nil = unknown.
+    /// - Parameter edited: the range the storage reported as replaced since,
+    ///   in the new text; nil derives it from the two texts, which is only
+    ///   right when nothing was replaced by an equal copy of itself.
+    /// - Parameter dimOutside: Focus mode, whose dim moves with the caret: a
+    ///   full pass.
+    @discardableResult
+    public static func restyleEdit(
+        _ storage: NSTextStorage,
+        theme: MarkdownTheme = .default,
+        from old: StyleSnapshot?,
+        to new: StyleSnapshot,
+        edited: NSRange? = nil,
+        dimOutside: NSRange? = nil
+    ) -> [NSRange] {
+        restyleEdit(
+            storage, theme: theme, from: old, to: new, edited: edited,
+            dimOutside: dimOutside, fullPassShare: EditRestyle.fullPassShare
+        )
+    }
+
+    static func restyleEdit(
+        _ storage: NSTextStorage,
+        theme: MarkdownTheme,
+        from old: StyleSnapshot?,
+        to new: StyleSnapshot,
+        edited: NSRange?,
+        dimOutside: NSRange?,
+        fullPassShare: Double
+    ) -> [NSRange] {
+        guard let old, dimOutside == nil,
+              let windows = EditRestyle.dirtyWindows(
+                  from: old, to: new, edited: edited, fullPassShare: fullPassShare
+              )
+        else {
+            highlight(
+                storage, theme: theme, styled: new.styled, groups: new.groups,
+                reveal: new.reveal, dimOutside: dimOutside, foldRanges: new.folds
+            )
+            return [NSRange(location: 0, length: storage.length)]
+        }
+        // One editing session per window: the storage reports a session as
+        // one range from its first change to its last, so a shared session
+        // would lay out everything between two windows again.
+        for window in windows {
+            storage.beginEditing()
+            applyAttributes(
+                storage,
+                text: new.text,
+                theme: theme,
+                styled: new.styled,
+                groups: new.groups,
+                reveal: new.reveal,
+                dimOutside: nil,
+                foldRanges: new.folds,
+                window: window
+            )
+            storage.endEditing()
+        }
+        return windows
+    }
+
     /// The ranges whose appearance differs between two reveal scopes for one
     /// parse: markers that flip hidden/visible, plus the block renderings
     /// (thematic breaks, frontmatter) keyed to the caret's line — tables
@@ -203,7 +275,7 @@ public enum MarkdownHighlighter {
     /// Paragraph-aligned, coalesced windows covering `ranges`. Attribute
     /// re-application has to be paragraph-aligned because paragraph styles
     /// (list indents, image rows) are per-paragraph attributes.
-    private static func paragraphWindows(for ranges: [NSRange], in ns: NSString) -> [NSRange] {
+    static func paragraphWindows(for ranges: [NSRange], in ns: NSString) -> [NSRange] {
         var expanded: [NSRange] = []
         for range in ranges where range.location >= 0 && range.location <= ns.length {
             let clamped = NSRange(
@@ -227,9 +299,9 @@ public enum MarkdownHighlighter {
     }
 
     /// The one attribute pipeline, limited to `window`. `highlight` runs it
-    /// over the whole storage; `updateReveal` runs it over the paragraphs
-    /// whose reveal changed — same order, same values, so the result is
-    /// identical to a full pass at the new scope.
+    /// over the whole storage; `updateReveal` and `restyleEdit` run it over
+    /// the paragraphs that changed — same order, same values, so the result is
+    /// identical to a full pass.
     private static func applyAttributes(
         _ storage: NSTextStorage,
         text: String,
@@ -276,7 +348,8 @@ public enum MarkdownHighlighter {
         }
         for token in TaskCheckboxes.tokens(in: text, styled: styled) {
             var attributes = theme.checkboxTokenAttributes(checked: token.checked)
-            attributes[.link] = Self.toggleURL(at: token.range.location)
+            let line = ns.paragraphRange(for: token.range)
+            attributes[.link] = Self.toggleURL(at: token.range.location - line.location)
             write(attributes, token.range)
         }
         if let focus = dimOutside {
@@ -348,14 +421,43 @@ public enum MarkdownHighlighter {
         }
     }
 
-    /// Custom scheme the editor intercepts to flip a checkbox token.
-    public static func toggleURL(at utf16Offset: Int) -> URL {
-        URL(string: "notetaker-task://toggle/\(utf16Offset)")!
+    /// Custom scheme the editor intercepts to flip a checkbox token. The
+    /// offset counts from the start of the token's line, so an edit above a
+    /// task leaves its link (and its layout) alone.
+    public static func toggleURL(at lineOffset: Int) -> URL {
+        URL(string: "notetaker-task://toggle/\(lineOffset)")!
     }
 
-    /// The token offset if `url` is a checkbox-toggle link.
+    /// The token's offset in its line if `url` is a checkbox-toggle link.
     public static func toggleOffset(from url: URL) -> Int? {
         guard url.scheme == "notetaker-task", url.host() == "toggle" else { return nil }
         return Int(url.lastPathComponent)
+    }
+
+    /// The token a click on a checkbox-toggle link means. `index`, the
+    /// character the click was reported at, decides; `pointer` (where the
+    /// last mouse event was) is asked only when no token is there, because
+    /// the last mouse event need not be this click: an accessibility press
+    /// has none of its own, and another task's line fits the link as well.
+    static func toggleRange(
+        for url: URL, clickedAt index: Int, orPointer pointer: () -> Int?, in text: String
+    ) -> NSRange? {
+        toggleRange(for: url, at: index, in: text)
+            ?? pointer().flatMap { toggleRange(for: url, at: $0, in: text) }
+    }
+
+    /// The `[ ]` token a checkbox-toggle link means, for a click at `index`
+    /// (any position on the token's line); nil when no token is there.
+    static func toggleRange(for url: URL, at index: Int, in text: String) -> NSRange? {
+        let ns = text as NSString
+        guard let offset = toggleOffset(from: url), offset >= 0, index >= 0, index <= ns.length
+        else { return nil }
+        let line = ns.paragraphRange(for: NSRange(location: index, length: 0))
+        let token = NSRange(location: line.location + offset, length: 3)
+        guard NSMaxRange(token) <= NSMaxRange(line),
+              ns.character(at: token.location) == 0x5B, // [
+              ns.character(at: token.location + 2) == 0x5D // ]
+        else { return nil }
+        return token
     }
 }
