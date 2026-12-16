@@ -26,6 +26,8 @@ struct TodoView: View {
     /// Set by onAppear / onDisappear; the count onChange republishes it.
     @State private var isOnScreen = false
     @State private var quickAddText = ""
+    @State private var addingQuickTask = false
+    @State private var quickAddFailed = false
     @State private var quickAddDestination = "Inbox.md"
     /// Things-style calm completion: rows strike + fade for a beat before
     /// the write removes them from the list.
@@ -733,15 +735,23 @@ struct TodoView: View {
             Text("Natural dates work (tomorrow, friday, jul 20) — or tokens: >date  !p1–p4  #label  &every 3 days")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            if quickAddFailed {
+                Text("Couldn't add this task. The note may not be downloaded yet; try again in a moment.")
+                    .font(.callout)
+                    .foregroundStyle(.red)
+            }
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel) {
                     showingQuickAdd = false
                     quickAddText = ""
+                    quickAddFailed = false
                 }
                 Button("Add Task") { submitQuickAdd() }
                     .buttonStyle(.borderedProminent)
-                    .disabled(quickAddText.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled(
+                        addingQuickTask || quickAddText.trimmingCharacters(in: .whitespaces).isEmpty
+                    )
             }
         }
         .padding(20)
@@ -749,21 +759,24 @@ struct TodoView: View {
         .presentationDetents([.medium, .large])
     }
 
+    /// The sheet closes once the task is saved. If it can't be, it stays open with the text.
     private func submitQuickAdd() {
         let input = quickAddText
         let destination = quickAddDestination
-        showingQuickAdd = false
-        quickAddText = ""
+        guard !addingQuickTask, !input.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        addingQuickTask = true
+        quickAddFailed = false
         Task {
             let added = if destination == "Inbox.md" {
                 await service.quickAdd(input)
             } else {
                 await service.addTask(to: destination, input: input)
             }
-            // Not saved (the note can't be read or written): bring the sheet back with the text.
-            if !added, !showingQuickAdd {
-                quickAddText = input
-                showingQuickAdd = true
+            addingQuickTask = false
+            quickAddFailed = !added
+            if added {
+                showingQuickAdd = false
+                quickAddText = ""
             }
         }
     }

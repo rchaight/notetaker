@@ -536,6 +536,7 @@ final class VaultIndexService {
         guard let root, let indexer else { return false }
         guard let line = await Self.quickAddLine(for: input) else { return false }
         let inbox = root.appendingPathComponent("Inbox.md")
+        await beforeNoteMutation?("Inbox.md")
         // An Inbox that exists but can't be read is left alone: the add fails.
         guard let existing = try? await store.readString(at: inbox, orStartWith: "# Inbox\n")
         else { return false }
@@ -1205,14 +1206,15 @@ final class VaultIndexService {
         let folder = root.appendingPathComponent("Meetings", isDirectory: true)
         try? await store.createFolder(at: folder)
         var name = person + ".md"
+        await beforeNoteMutation?("Meetings/\(name)")
         var existing = "# \(person)\n"
         do {
             existing = try await store.readString(
                 at: folder.appendingPathComponent(name), orStartWith: existing
             )
         } catch {
-            // Their note exists but can't be read. The covered items are already checked off, so
-            // keep the log in a new note beside it: never over the note, never dropped.
+            // Their note exists but can't be read, and the meeting sheet is already closed: keep
+            // the log in a new note beside it. Never over the note, never dropped.
             name = VaultNaming.uniqueFileName(base: person, ext: "md", in: folder)
         }
         let noteId = "Meetings/\(name)"
@@ -1225,7 +1227,7 @@ final class VaultIndexService {
             entry += "- \(item)\n"
         }
         let updated = (existing.hasSuffix("\n") ? existing : existing + "\n") + entry
-        try? await store.writeString(updated, to: url)
+        guard await (try? store.writeString(updated, to: url)) != nil else { return }
         try? indexer.index(noteId: noteId, contents: updated, modifiedAt: nil)
         knownMTimes[noteId] = nil
         tasksVersion += 1
@@ -1297,13 +1299,14 @@ final class VaultIndexService {
         try? await store.createFolder(at: folder)
         let noteId = "Meetings/\(person).md"
         let url = folder.appendingPathComponent(person + ".md")
+        await beforeNoteMutation?(noteId)
         guard let existing = try? await store.readString(at: url, orStartWith: "# \(person)\n")
         else { return false }
         let line = "- [ ] \(text.trimmingCharacters(in: .whitespaces)) @\(person) ?discuss"
         let updated = (existing.hasSuffix("\n") ? existing : existing + "\n") + line + "\n"
         do {
             try await store.writeString(updated, to: url)
-            try indexer.index(noteId: noteId, contents: updated, modifiedAt: nil)
+            try? indexer.index(noteId: noteId, contents: updated, modifiedAt: nil)
             knownMTimes[noteId] = nil
             tasksVersion += 1
             onNoteMutated?(noteId)
