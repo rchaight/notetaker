@@ -162,7 +162,7 @@ struct NarrowRevealTests {
 
 /// Every construct the highlighter treats specially: headings, inline
 /// spans, lists/tasks, quotes, code fences, rules, tables, frontmatter.
-private let revealFixtures: [String] = [
+let revealFixtures: [String] = [
     // Fold + table: the stable-block pass must stay inside the update
     // window or a folded table re-inflates on any caret move.
     "# Top\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\n# Next\n\nplain **bold** tail\n",
@@ -182,66 +182,6 @@ private let revealFixtures: [String] = [
     "---\nfavorite: true\n---\n# Body\ntext with ~~strike~~\n",
     "![alt](pic.png)\n\ntext [[Wiki Link]] tail\n",
 ]
-
-/// Per-character attribute description — stricter than comparing runs, and
-/// immune to how the storage happens to coalesce them.
-@MainActor
-private func attributeDump(_ storage: NSTextStorage) -> [String] {
-    (0 ..< storage.length).map { index in
-        let attributes = storage.attributes(at: index, effectiveRange: nil)
-        return attributes.keys.map(\.rawValue).sorted().map { key in
-            "\(key)=\(describe(attributes[NSAttributedString.Key(key)]))"
-        }.joined(separator: "|")
-    }
-}
-
-@MainActor
-private func describe(_ value: Any?) -> String {
-    switch value {
-    case let font as PlatformFont:
-        "\(font.fontName)@\(font.pointSize)"
-    case let url as URL:
-        url.absoluteString
-    case let style as NSParagraphStyle:
-        [
-            style.firstLineHeadIndent, style.headIndent, style.tailIndent,
-            style.paragraphSpacing, style.paragraphSpacingBefore,
-            style.lineHeightMultiple, style.minimumLineHeight, style.maximumLineHeight,
-        ].map { "\($0)" }.joined(separator: ",") + ",\(style.alignment.rawValue)"
-    default:
-        String(describing: value)
-    }
-}
-
-/// Caret positions worth probing: every marker edge (the interesting
-/// transitions) plus an even sweep, capped so the pair matrix stays quick,
-/// plus two selections.
-private func probeSelections(in text: String) -> [NSRange] {
-    let ns = text as NSString
-    let styled = MarkdownStyler.styleRanges(in: text)
-    var edges = Set<Int>([0, ns.length])
-    for group in SyntaxMarkers.markerGroups(in: text, styled: styled) {
-        for marker in group.markers {
-            edges.insert(marker.location)
-            edges.insert(NSMaxRange(marker))
-            edges.insert(min(marker.location + 1, ns.length))
-        }
-    }
-    for step in stride(from: 0, to: ns.length, by: max(1, ns.length / 5)) {
-        edges.insert(step)
-    }
-    let sorted = edges.sorted()
-    let keep = 8
-    let sampled = sorted.count <= keep
-        ? sorted
-        : (0 ..< keep).map { sorted[$0 * (sorted.count - 1) / (keep - 1)] }
-    var selections = sampled.map { NSRange(location: $0, length: 0) }
-    if ns.length > 12 {
-        selections.append(NSRange(location: 0, length: 12))
-        selections.append(NSRange(location: ns.length / 3, length: min(9, ns.length - ns.length / 3)))
-    }
-    return selections
-}
 
 @MainActor
 struct RevealEquivalenceTests {
