@@ -238,44 +238,23 @@ final class VaultIndexService {
     /// Today-tasks snapshot for the widget, via the app-group container.
     /// Fails silently when the group isn't provisioned (ad-hoc dev builds).
     private func publishWidgetSnapshot() {
-        guard let container = AppGroup.containerURL else { return }
+        guard AppGroup.containerURL != nil else { return }
         let open = (try? database?.openTasks()) ?? []
         let buckets = Dictionary(grouping: open) {
             SmartBuckets.bucket(dueDate: $0.dueDate, startDate: $0.startDate)
         }
         let today = buckets[.today] ?? []
-        let payload: [String: Any] = [
-            "updated": ISO8601DateFormatter().string(from: Date()),
-            "todayCount": today.count,
-            "overdueCount": (buckets[.overdue] ?? []).count,
-            "items": today.prefix(6).map {
-                ["id": $0.id, "text": $0.text, "priority": $0.priority as Any]
-            },
-        ]
-        // Encodable via JSONSerialization keeps the widget's Codable shape
-        // without sharing a module.
-        struct Item: Codable { let id: String; let text: String; let priority: Int? }
-        struct Snapshot: Codable {
-            let updated: Date
-            let todayCount: Int
-            let overdueCount: Int
-            let items: [Item]
-        }
-        _ = payload
-        let snapshot = Snapshot(
+        TaskSnapshot(
             updated: Date(),
             todayCount: today.count,
             overdueCount: (buckets[.overdue] ?? []).count,
             items: today.prefix(6).map {
-                Item(id: $0.id, text: $0.text, priority: $0.priority)
+                TaskSnapshot.Item(id: $0.id, text: $0.text, priority: $0.priority, rawLine: $0.rawLine)
             }
-        )
-        if let data = try? JSONEncoder().encode(snapshot) {
-            try? data.write(to: container.appendingPathComponent("today-tasks.json"))
-            #if canImport(WidgetKit)
-                WidgetCenter.shared.reloadTimelines(ofKind: "TodayTasks")
-            #endif
-        }
+        ).save()
+        #if canImport(WidgetKit)
+            WidgetCenter.shared.reloadTimelines(ofKind: "TodayTasks")
+        #endif
     }
 
     /// True unless the user explicitly turned generation off (Settings,

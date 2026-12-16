@@ -6,6 +6,13 @@ import TaskEngine
     import AppKit
 #endif
 
+/// A request to open one task's detail, raised by the shell for a `notetaker://task/<id>` link.
+/// The `id` makes a repeated request for the same task a new value, so `.onChange` fires again.
+struct TaskOpenRequest: Equatable {
+    let id: UUID
+    let taskId: String
+}
+
 /// The master To-Do tab: every inline `- [ ]` across the vault, live,
 /// grouped into Overdue / Today / Upcoming / Inbox. Checking a row edits
 /// the exact source line in the note.
@@ -18,6 +25,8 @@ struct TodoView: View {
     var undoCenter = UndoCenter()
     /// The menu-bar / palette command bus; this view performs the Task commands.
     var commands = ShellCommandBus()
+    /// A deep link asking for one task's detail (iPhone); each new value opens it.
+    var openTaskRequest: TaskOpenRequest?
     /// Jump to the task's source note (noteId, line) — wired by AppShell.
     var openNote: (String, Int?) -> Void = { _, _ in }
     @State private var grouped: [SmartBucket: [TaskRecord]] = [:]
@@ -185,6 +194,11 @@ struct TodoView: View {
         }
         .onChange(of: quickAddSignal) {
             showingQuickAdd = true
+        }
+        .onChange(of: openTaskRequest) {
+            if let request = openTaskRequest {
+                detailTaskId = request.taskId
+            }
         }
         .sheet(
             isPresented: Binding(

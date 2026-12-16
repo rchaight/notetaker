@@ -1,3 +1,4 @@
+import AppIntentsKit
 import DesignKit
 import IndexKit
 import SecurityKit
@@ -33,6 +34,11 @@ struct AppShell: View {
         /// tabs, so it survives a lock like `selectedTab` does.
         @State private var browseDestination: BrowseDestination?
     #endif
+    /// A link that arrived while locked, or before the index was ready; routed once (spec ux-phase3/04).
+    @State private var pendingDeepLink: DeepLink?
+    /// Raised to open a task's detail on the To-Do tab (iPhone); `TodoView` consumes it.
+    @State private var openTaskRequest: TaskOpenRequest?
+    @Environment(\.openWindow) private var openWindow
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("appLockEnabled") private var appLockEnabled = false
     @AppStorage("appLockGrace") private var appLockGrace = 60.0
@@ -134,6 +140,19 @@ struct AppShell: View {
             guard !locked || command == .closeWindow else { return }
             perform(command)
         }
+        // Link handling sits on the outer chain, never inside `shellContent`: a URL must be
+        // received while the lock screen is showing (it is parked until unlock).
+        .onOpenURL { url in
+            guard let link = DeepLink(url: url) else { return }
+            route(link)
+        }
+        .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
+        .onChange(of: indexService.state) {
+            if indexService.state == .ready, let link = pendingDeepLink {
+                pendingDeepLink = nil
+                route(link)
+            }
+        }
         .onChange(of: selectedTab) {
             #if os(macOS)
                 UserDefaults.standard.set(selectedTab, forKey: Self.selectedTabKey)
@@ -195,6 +214,20 @@ struct AppShell: View {
             notesModel.dailySectionsProvider = { [weak indexService = indexService] in
                 indexService?.dailySections() ?? (week: "", continuous: "", horizon: "")
             }
+            #if os(iOS)
+                // Widget check-off while the app is alive (also while locked: nothing is shown).
+                TaskCompletion.inAppHandler = { [weak indexService = indexService] taskId, rawLine in
+                    guard let service = indexService, service.state == .ready else { return false }
+                    let open = service.openTasks()
+                    // The id is "<noteId>#<line>" and lines shift: never complete by id alone.
+                    let noteId = DeepLink.splitTaskId(taskId)?.noteId
+                    guard let record = open.first(where: { $0.id == taskId && $0.rawLine == rawLine })
+                        ?? open.first(where: { $0.noteId == noteId && $0.rawLine == rawLine })
+                    else { return false }
+                    await service.toggle(record)
+                    return true
+                }
+            #endif
             await indexService.start()
         }
         #if os(macOS)
@@ -304,6 +337,58 @@ struct AppShell: View {
         Task {
             try? await Task.sleep(for: .milliseconds(120))
             signal()
+        }
+    }
+
+    /// Sends a `notetaker://` link to its destination. While locked, or until the index is ready
+    /// for the routes that need it, the link is parked in `pendingDeepLink` and routed once.
+    private func route(_ link: DeepLink) {
+        if locked {
+            pendingDeepLink = link
+            return
+        }
+        switch link {
+        case .today:
+            #if os(iOS)
+                selectedTab = "today"
+            #else
+                selectedTab = "todo"
+            #endif
+        case .tasks:
+            selectedTab = "todo"
+        case .capture:
+            guard indexService.state == .ready else {
+                pendingDeepLink = link
+                return
+            }
+            show("todo") { quickAddSignal += 1 }
+        case let .note(id, line):
+            guard indexService.state == .ready else {
+                pendingDeepLink = link
+                return
+            }
+            if notesModel.notesById[id] != nil {
+                notesModel.openNote(id, jumpToLine: line)
+                selectedTab = "notes"
+            } else {
+                route(.today)
+            }
+        case let .task(id):
+            guard indexService.state == .ready else {
+                pendingDeepLink = link
+                return
+            }
+            if indexService.openTasks().contains(where: { $0.id == id }) {
+                #if os(iOS)
+                    show("todo") { openTaskRequest = TaskOpenRequest(id: UUID(), taskId: id) }
+                #else
+                    openWindow(id: "task-detail", value: id)
+                #endif
+            } else if let (noteId, line) = DeepLink.splitTaskId(id) {
+                route(.note(id: noteId, line: line))
+            } else {
+                route(.today)
+            }
         }
     }
 
@@ -419,7 +504,8 @@ struct AppShell: View {
             extrasStore: extrasStore,
             quickAddSignal: quickAddSignal,
             undoCenter: undoCenter,
-            commands: commands
+            commands: commands,
+            openTaskRequest: openTaskRequest
         ) { noteId, line in
             notesModel.openNote(noteId, jumpToLine: line)
             selectedTab = "notes"
@@ -657,6 +743,20 @@ extension AppShell {
         guard await BiometricUnlock.authenticate(reason: "Unlock Notetaker") else { return }
         lastUnlocked = Date()
         locked = false
+        deliverPendingDeepLinkAfterMount() // spec ux-phase3/04
+    }
+
+    /// A link that arrived while locked is routed once the shell has mounted (same 120 ms as `show`,
+    /// for the same reason). The Task is unstructured on purpose: `unlock()` can be running inside
+    /// `lockScreen`'s own `.task`, which is cancelled the moment the lock screen leaves the tree, and
+    /// a cancelled `Task.sleep` returns at once.
+    private func deliverPendingDeepLinkAfterMount() {
+        guard let link = pendingDeepLink else { return }
+        pendingDeepLink = nil
+        Task {
+            try? await Task.sleep(for: .milliseconds(120))
+            route(link)
+        }
     }
 }
 

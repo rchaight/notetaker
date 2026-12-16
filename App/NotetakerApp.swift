@@ -82,6 +82,8 @@ struct NotetakerApp: App {
         }
         .defaultSize(width: 520, height: 480)
         .windowResizability(.contentSize)
+        // A URL never spawns an empty Task window; the main window claims it.
+        .handlesExternalEvents(matching: [])
 
         #if os(macOS)
             Settings {
