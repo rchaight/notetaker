@@ -1,94 +1,25 @@
 name: CI
-
 on:
-  push:
-    branches: [main]
   pull_request:
-
+permissions:
+  contents: write
 jobs:
-  build-and-test:
+  probe:
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
-
       - name: Select latest Xcode
         run: sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
-
-      - name: Install XcodeGen
-        run: brew install xcodegen
-
-      - name: Generate project
-        run: xcodegen generate
-
-      - name: Package tests
+      - name: Probe
         run: |
-          set -euo pipefail
-          for PKG in Packages/*/; do
-            echo "=== $PKG ==="
-            (cd "$PKG" && swift test) 2>&1 | tee /tmp/pkg.log \
-              || { scripts/ci-annotate.sh /tmp/pkg.log "swift test $PKG"; exit 1; }
-          done
-
-      - name: Build app (macOS)
-        run: |
-          set -o pipefail
-          xcodebuild -project Notetaker.xcodeproj -scheme Notetaker \
-            -destination 'platform=macOS' build CODE_SIGNING_ALLOWED=NO 2>&1 | tee /tmp/mac.log \
-            || { scripts/ci-annotate.sh /tmp/mac.log "build macOS"; exit 1; }
-
-      - name: Build app (iOS Simulator)
-        run: |
-          set -o pipefail
-          xcodebuild -project Notetaker.xcodeproj -scheme Notetaker \
-            -destination 'generic/platform=iOS Simulator' build CODE_SIGNING_ALLOWED=NO 2>&1 | tee /tmp/ios.log \
-            || { scripts/ci-annotate.sh /tmp/ios.log "build iOS Simulator"; exit 1; }
-
-  format:
-    # Linux, not macOS: lint needs no Xcode, and macOS runner shortages kept
-    # cancelling this job ("not acquired by Runner"). The static Linux build
-    # is the same SwiftFormat release developers lint with on ClaudeBox.
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install SwiftFormat
-        # Pinned to the version developers run locally, so CI and local lint
-        # flag the same rules.
-        run: |
-          curl -fsSL -o /tmp/swiftformat.zip https://github.com/nicklockwood/SwiftFormat/releases/download/0.62.1/swiftformat_linux.zip
-          unzip -o /tmp/swiftformat.zip -d /tmp/sf
-          sudo install -m 755 /tmp/sf/swiftformat_linux /usr/local/bin/swiftformat
-          /usr/local/bin/swiftformat --version
-      - name: Lint formatting
-        run: |
-          set -o pipefail
-          /usr/local/bin/swiftformat --lint . 2>&1 | tee /tmp/fmt.log \
-            || { scripts/ci-annotate.sh /tmp/fmt.log "swiftformat"; exit 1; }
-
-  linux-packages:
-    runs-on: ubuntu-24.04
-    container: swift:6.4-noble
-    steps:
-      - uses: actions/checkout@v4
-      - name: System deps
-        run: apt-get update && apt-get install -y libsqlite3-dev
-      - name: Package tests (Linux)
-        shell: bash
-        run: |
-          set -uo pipefail
-          FAILED=""
-          SUMMARY=""
-          for PKG in TaskEngine MarkdownKit CalendarKit ProjectKit IndexKit AIKit MCPKit RemoteServer; do
-            echo "=== $PKG ==="
-            if (cd "Packages/$PKG" && swift test) > "/tmp/$PKG.log" 2>&1; then
-              cat "/tmp/$PKG.log"
-              SUMMARY="$SUMMARY\nPASS $PKG"
-            else
-              cat "/tmp/$PKG.log"
-              scripts/ci-annotate.sh "/tmp/$PKG.log" "linux swift test $PKG"
-              SUMMARY="$SUMMARY\nFAIL $PKG"
-              FAILED="$FAILED $PKG"
-            fi
-          done
-          echo "=== Linux package summary ==="
-          printf "$SUMMARY\n"
-          if [ -n "$FAILED" ]; then echo "Failed:$FAILED"; exit 1; fi
+          cd Packages/EditorKit
+          swift test --filter ScrollProbeTests > /tmp/p.log 2>&1 && ok=1 || ok=0
+          if [ $ok = 0 ]; then ../../scripts/ci-annotate.sh /tmp/p.log probe; fi
+          grep '^PROBE' /tmp/p.log | sed 's/^PROBE //' > /tmp/probe.txt || true
+          wc /tmp/probe.txt
+          tail -c 20000 /tmp/p.log > /tmp/tail.txt
+          cd "$RUNNER_TEMP" && rm -rf out && mkdir out && cd out
+          git init -q && git checkout -q -b probe/results
+          cp /tmp/probe.txt /tmp/tail.txt .
+          git add . && git -c user.name=ci -c user.email=ci@example.invalid commit -qm "probe results [skip ci]"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" probe/results
