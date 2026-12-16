@@ -54,6 +54,8 @@ tail
 
 """
 
+private let texts = [everything] + editFixtures.map(\.text)
+
 @Suite(.serialized) @MainActor struct SourceLookTests {
     private let theme = MarkdownTheme.default
 
@@ -110,8 +112,6 @@ tail
     }
 
     // MARK: 1–3 — one font, one size, nothing drawn
-
-    private static let texts = [everything] + editFixtures.map(\.text)
 
     @Test(arguments: texts)
     func everyCharacterIsInTheBaseFontAtTheBaseSize(_ text: String) {
@@ -190,8 +190,8 @@ tail
         for theme in designs {
             let storage = source(everything, theme: theme)
             for needle in ["# One", "One", "## Two", "Three", "strong"] {
-                let font = try #require(font(of: needle, in: storage))
-                #expect(font.fontDescriptor.symbolicTraits.contains(boldTrait), "\(needle): \(font.fontName)")
+                let heavy = try #require(font(of: needle, in: storage))
+                #expect(heavy.fontDescriptor.symbolicTraits.contains(boldTrait), "\(needle): \(heavy.fontName)")
             }
             let slanted = try #require(font(of: "slanted", in: storage))
             #expect(slanted.fontDescriptor.symbolicTraits.contains(italicTrait), "\(slanted.fontName)")
@@ -245,9 +245,9 @@ tail
 
     /// With no frontmatter and no lone dash the parse is MarkdownKit's own.
     @Test func otherwiseTheParseIsUntouched() {
-        let texts = revealFixtures.filter { FrontmatterStyling.blockRange(in: $0) == nil }
-        #expect(texts.count > 8)
-        for text in texts {
+        let plain = revealFixtures.filter { FrontmatterStyling.blockRange(in: $0) == nil }
+        #expect(plain.count > 8)
+        for text in plain {
             #expect(MarkdownHighlighter.parse(text) == MarkdownStyler.styleRanges(in: text), "\(text.prefix(40))")
         }
     }
