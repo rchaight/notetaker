@@ -56,6 +56,10 @@ public enum ListIndentation {
         var parent: Int? // item: line index of the parent item
         var sibling: Int? // item: line index of the previous sibling
         var opener: Int? // fenced: line index of the opening fence
+        // From the parser, not the scan:
+        var inCode = false // the line overlaps a code block
+        var codeStartsHere = false // a code block opens on this line
+        var inTable = false // the line overlaps a table
     }
 
     private struct Open {
@@ -253,7 +257,9 @@ public enum ListIndentation {
                     return end
                 }
             case .fenced:
-                if l.opener == j, l.cols < item.contentCol {
+                // The opener (or a code line the parser found that the scan
+                // did not) must sit inside the item; later lines follow it.
+                if l.opener == nil || l.opener == j, l.cols < item.contentCol {
                     return end
                 }
                 end = j
@@ -267,6 +273,43 @@ public enum ListIndentation {
             j += 1
         }
         return end
+    }
+
+    /// Re-decide which lines are code and which are in a table from the
+    /// parser's ranges (whole-line overlap: a block's range can start at its
+    /// first non-space column). The parser wins over the scan.
+    private static func annotate(_ lines: inout [Line], with structure: MarkdownStructure) {
+        for k in lines.indices where lines[k].kind != .frontmatter {
+            let at = lines[k].range.location
+            let end = at + lines[k].range.length + 1
+            lines[k].inCode = structure.codeRanges.contains { $0.location < end && NSMaxRange($0) > at }
+            lines[k].codeStartsHere = structure.codeRanges.contains { $0.location >= at && $0.location < end }
+            lines[k].inTable = structure.tableRanges.contains { $0.location < end && NSMaxRange($0) > at }
+            switch lines[k].kind {
+            case .item:
+                if lines[k].inCode, !lines[k].codeStartsHere {
+                    lines[k].kind = .fenced
+                    lines[k].opener = nil
+                }
+            case .fenced, .indentedCode:
+                if !lines[k].inCode {
+                    lines[k].kind = isBlank(lines[k].text) ? .blank : .plain
+                }
+            default:
+                if lines[k].inCode {
+                    if lines[k].kind != .fenced {
+                        lines[k].opener = nil
+                    }
+                    lines[k].kind = .fenced
+                }
+            }
+        }
+    }
+
+    private static func isEmptyItem(_ line: Line) -> Bool {
+        guard line.kind == .item, let info = MarkdownEditing.parseListPrefix(line.text) else { return false }
+        return line.text.dropFirst(info.indent.count + info.prefix.count)
+            .trimmingCharacters(in: .whitespaces).isEmpty
     }
 
     /// An ordered marker's digit run and value ("10." -> (2, 10)).
@@ -313,7 +356,12 @@ public enum ListIndentation {
         guard selection.location != NSNotFound, NSMaxRange(selection) <= ns.length else {
             return .notApplicable
         }
-        let lines = scan(text)
+        // One parse of the original per key press; the checks reuse it.
+        let original = MarkdownStructure.parse(text)
+        var lines = scan(text)
+        annotate(&lines, with: original)
+        var addedItems = 0
+        var codeMayChange = false
         let first = lineIndex(containing: selection.location, in: lines)
         let endPos = selection.length > 0 ? NSMaxRange(selection) - 1 : selection.location
         let last = max(first, lineIndex(containing: endPos, in: lines))
@@ -399,16 +447,20 @@ public enum ListIndentation {
                 if outdent || selection.length > 0 {
                     return .refused
                 }
-                return .edit(EditResult(
-                    range: selection, replacement: "  ",
-                    selection: NSRange(location: selection.location + 2, length: 0)
-                ))
+                return verified(
+                    EditResult(
+                        range: selection, replacement: "  ",
+                        selection: NSRange(location: selection.location + 2, length: 0)
+                    ),
+                    in: ns, original: original, addedItems: 0, itemsMayChange: false, codeMayChange: false
+                )
             case .heading, .quote, .thematic:
                 return .refused
             case .fenced, .indentedCode:
                 if !outdent {
                     return .notApplicable
                 }
+                codeMayChange = true // Shift-Tab on code edits the code itself
                 for k in touched where lines[k].kind == .fenced || lines[k].kind == .indentedCode {
                     let lead = (lines[k].text as NSString).substring(to: lines[k].ws)
                     if lead.hasPrefix("\t") {
@@ -420,7 +472,7 @@ public enum ListIndentation {
                 }
             case .plain, .blank, .item:
                 // A row of a parsed table is never bulleted or re-indented.
-                if text.contains("|"), touchesTable(text, lines: lines, touched: touched) {
+                if touched.contains(where: { lines[$0].inTable }) {
                     return .refused
                 }
                 if outdent {
@@ -435,6 +487,7 @@ public enum ListIndentation {
                     let single = first == last
                     for k in touched where lines[k].kind == .plain || (single && lines[k].kind == .blank) {
                         leads[k] = "- "
+                        addedItems += 1
                     }
                 }
             }
@@ -496,30 +549,36 @@ public enum ListIndentation {
         }
         let edit = EditResult(range: editRange, replacement: block, selection: newSelection)
 
-        // Safety net: whatever the line model decided, never add a code block.
-        let after = ns.replacingCharacters(in: editRange, with: block)
-        if codeBlockCount(after) > codeBlockCount(text) {
+        // Safety net: whatever the line model decided, the parser must agree
+        // that nothing but whitespace and list structure changed.
+        let itemsMayChange = leads.keys.contains { isEmptyItem(lines[$0]) }
+        return verified(
+            edit, in: ns, original: original, addedItems: addedItems,
+            itemsMayChange: itemsMayChange, codeMayChange: codeMayChange
+        )
+    }
+
+    /// The edit, or `.refused` unless the parser reads the edited text with
+    /// the same code literals (and the same owning items), the same tables,
+    /// and the same list items. An empty item may change (a bare `- ` nested
+    /// under a paragraph parses as a setext underline), as may code when the
+    /// user is dedenting it.
+    private static func verified(
+        _ edit: EditResult, in ns: NSString, original: MarkdownStructure,
+        addedItems: Int, itemsMayChange: Bool, codeMayChange: Bool
+    ) -> IndentOutcome {
+        let now = MarkdownStructure.parse(ns.replacingCharacters(in: edit.range, with: edit.replacement))
+        guard now.codeLiterals.count == original.codeLiterals.count else { return .refused }
+        if !codeMayChange, now.codeLiterals != original.codeLiterals || now.codeOwners != original.codeOwners {
+            return .refused
+        }
+        guard now.tableCells == original.tableCells, now.tableOwners == original.tableOwners else {
+            return .refused
+        }
+        if !itemsMayChange,
+           now.listItems != original.listItems + addedItems || now.checkboxes != original.checkboxes {
             return .refused
         }
         return .edit(edit)
-    }
-
-    private static func touchesTable(_ text: String, lines: [Line], touched: [Int]) -> Bool {
-        let tables = MarkdownStyler.styleRanges(in: text).filter { $0.kind == .table }.map(\.range)
-        guard !tables.isEmpty else { return false }
-        return touched.contains { k in
-            let at = lines[k].range.location
-            return tables.contains { at >= $0.location && at < NSMaxRange($0) }
-        }
-    }
-
-    private static func codeBlockCount(_ text: String) -> Int {
-        MarkdownStyler.styleRanges(in: text).reduce(0) { count, styled in
-            if case .codeBlock = styled.kind {
-                count + 1
-            } else {
-                count
-            }
-        }
     }
 }

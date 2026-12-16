@@ -248,7 +248,7 @@ struct ListIndentationTests {
     // MARK: - Acceptance 7: never a code block
 
     @Test func neverAddsACodeBlock() {
-        for text in Self.listFixtures + Self.otherFixtures {
+        for text in Self.listFixtures + Self.otherFixtures + Self.hostileFixtures {
             let before = snapshot(text).codeBlocks
             let starts = lineStarts(text)
             let length = (text as NSString).length
@@ -262,6 +262,7 @@ struct ListIndentationTests {
                             : ListIndentation.indent(in: text, selection: selection)
                         if let after = applied(outcome, to: text) {
                             #expect(snapshot(after).codeBlocks <= before, "\(text.debugDescription) line \(line)")
+                            assertSound(text, after, outdent: outdent, selection: selection)
                         }
                     }
                 }
@@ -343,7 +344,7 @@ struct ListIndentationTests {
     }
 
     @Test func multiLineSelectionsNeverAddACodeBlockOrChangeContent() {
-        for text in Self.listFixtures + Self.otherFixtures + Self.tableFixtures {
+        for text in Self.listFixtures + Self.otherFixtures + Self.tableFixtures + Self.hostileFixtures {
             let before = snapshot(text).codeBlocks
             let starts = lineStarts(text)
             let length = (text as NSString).length
@@ -357,6 +358,7 @@ struct ListIndentationTests {
                             : ListIndentation.indent(in: text, selection: selection)
                         guard let after = applied(outcome, to: text) else { continue }
                         #expect(snapshot(after).codeBlocks <= before, "\(text.debugDescription) \(from)-\(to)")
+                        assertSound(text, after, outdent: outdent, selection: selection)
                         let old = text.components(separatedBy: "\n")
                         let new = after.components(separatedBy: "\n")
                         #expect(old.count == new.count)
@@ -373,6 +375,164 @@ struct ListIndentationTests {
     private func contentOnly(_ line: String) -> String {
         normalizingNumbers(line)
             .replacingOccurrences(of: "^[ \\t]*(- )?", with: "", options: .regularExpression)
+    }
+
+    // MARK: - Round-2 critique: the parser decides, the scan only proposes
+
+    private static let hostileFixtures: [String] = [
+        "1. a\n2. b\n\n\t\tcode",
+        "- a\n- b\n\n\t  code",
+        "- a\n- b\n\n\t\tcode\n\n        more",
+        "1. a\n2. b\n\t```\n\tx\n\t```\n",
+        "- a\n- ```make\n  \tcc x.c\n  ```\n",
+        "- ```sh\n  ls\n  ```\n\n```\ncode\n```\n",
+        "- \n      code",
+        " | a | b |\n | --- | --- |\n | 1 | 2 |",
+        "- x\n  | a | b |\n  | --- | --- |\n  | 1 | 2 |",
+        "- | a | b |\n  | --- | --- |\n  | 1 | 2 |",
+        "---\ntitle: x\n---\nbody",
+    ]
+
+    /// The edit left every code literal (and its owning item) and every table
+    /// as it was. Dedenting code the user selected edits that code on purpose,
+    /// so there only the number of blocks must hold.
+    private func assertSound(_ text: String, _ after: String, outdent: Bool, selection: NSRange) {
+        let a = MarkdownStructure.parse(text)
+        let b = MarkdownStructure.parse(after)
+        #expect(a.tableCells == b.tableCells, "tables \(text.debugDescription) -> \(after.debugDescription)")
+        #expect(a.tableOwners == b.tableOwners, "table owners \(text.debugDescription)")
+        #expect(a.codeLiterals.count == b.codeLiterals.count, "code count \(text.debugDescription)")
+        let starts = lineStarts(text)
+        let length = (text as NSString).length
+        func lineIndex(_ p: Int) -> Int {
+            starts.lastIndex(where: { $0 <= p }) ?? 0
+        }
+        let from = starts[lineIndex(selection.location)]
+        let lastLine = lineIndex(max(selection.location, NSMaxRange(selection) - (selection.length > 0 ? 1 : 0)))
+        let to = lastLine + 1 < starts.count ? starts[lastLine + 1] : length + 1
+        let touchesCode = a.codeRanges.contains { $0.location < to && NSMaxRange($0) > from }
+        if outdent, touchesCode {
+            return
+        }
+        #expect(a.codeLiterals == b.codeLiterals, "code \(text.debugDescription) -> \(after.debugDescription)")
+        #expect(a.codeOwners == b.codeOwners, "code owners \(text.debugDescription) -> \(after.debugDescription)")
+    }
+
+    @Test func hostileFixturesEndSoundlyOnEveryLine() {
+        for text in Self.hostileFixtures {
+            for line in lineStarts(text).indices {
+                let selection = caret(line: line, in: text)
+                let tab = ListIndentation.indent(in: text, selection: selection)
+                let back = ListIndentation.outdent(in: text, selection: selection)
+                if let after = applied(tab, to: text) {
+                    assertSound(text, after, outdent: false, selection: selection)
+                }
+                if let after = applied(back, to: text) {
+                    assertSound(text, after, outdent: true, selection: selection)
+                }
+            }
+        }
+    }
+
+    @Test func tabInACodeBlockTheScanMissedIsNotApplicable() {
+        // The fence opens on the marker line; the scan sees `code` as prose.
+        let text = Self.hostileFixtures[5]
+        let line = text.components(separatedBy: "\n").firstIndex(of: "code") ?? 0
+        #expect(ListIndentation.indent(in: text, selection: caret(line: line, in: text)) == .notApplicable)
+    }
+
+    @Test func tabsAbsorbedByIndentationAreRefusedNotRewritten() {
+        for text in [Self.hostileFixtures[0], Self.hostileFixtures[1], Self.hostileFixtures[2]] {
+            let outcome = ListIndentation.indent(in: text, selection: caret(line: 1, in: text))
+            if let after = applied(outcome, to: text) {
+                assertSound(text, after, outdent: false, selection: caret(line: 1, in: text))
+            } else {
+                #expect(outcome == .refused)
+            }
+        }
+    }
+
+    @Test func aFenceStaysWithItsItem() {
+        let text = Self.hostileFixtures[3]
+        let outcome = ListIndentation.indent(in: text, selection: caret(line: 1, in: text))
+        if let after = applied(outcome, to: text) {
+            #expect(MarkdownStructure.parse(after).codeOwners == MarkdownStructure.parse(text).codeOwners)
+        }
+    }
+
+    @Test func aFenceOpenedOnTheMarkerLineKeepsItsTab() {
+        let text = Self.hostileFixtures[4]
+        let outcome = ListIndentation.indent(in: text, selection: caret(line: 1, in: text))
+        if let after = applied(outcome, to: text) {
+            #expect(after.contains("\tcc x.c"))
+            #expect(MarkdownStructure.parse(after).codeLiterals == MarkdownStructure.parse(text).codeLiterals)
+        }
+    }
+
+    @Test func tablesIndentedByOneSpaceOrInsideItemsAreLeftAlone() {
+        for text in Self.hostileFixtures[7 ... 9] {
+            for line in lineStarts(text).indices {
+                for outdent in [false, true] {
+                    let selection = caret(line: line, in: text)
+                    let outcome = outdent
+                        ? ListIndentation.outdent(in: text, selection: selection)
+                        : ListIndentation.indent(in: text, selection: selection)
+                    #expect(applied(outcome, to: text) == nil, "\(text.debugDescription) line \(line)")
+                }
+            }
+        }
+    }
+
+    @Test func aRangeInFrontmatterIsRefused() {
+        let text = Self.hostileFixtures[10]
+        #expect(applied(
+            ListIndentation.indent(in: text, selection: NSRange(location: 4, length: 7)), to: text
+        ) == nil)
+    }
+
+    @Test func aNewEmptyBulletStillNestsAndOutdents() {
+        let text = "- a\n- "
+        let nested = applied(ListIndentation.indent(in: text, selection: caret(line: 1, in: text)), to: text)
+        #expect(nested == "- a\n  - ")
+        let back = nested.flatMap {
+            applied(ListIndentation.outdent(in: $0, selection: caret(line: 1, in: $0)), to: $0)
+        }
+        #expect(back == text)
+    }
+
+    @Test func fuzzedTextsNeverChangeCodeOrTables() {
+        let pieces = [
+            "- a", "* b", "1. c", "2. d", "10. e", "- [ ] t", "  - n", "    - n4", "\t- tab", "   1. o3",
+            "text", "", "", "```", "```sh", "  ```", "~~~", "    code4", "\tcode", "\t\tcode",
+            "      \tcode", "  \tcc", "| a | b |", "| --- | --- |", "| 1 | 2 |", " | a | b |",
+            " | --- | --- |", "  | a | b |", "# H", "> q", "---", "- ```", "- ", "  - ",
+        ]
+        var rng = SeededGenerator(state: 20_261_215)
+        for _ in 0 ..< 220 {
+            let count = 3 + rng.next(6)
+            let text = (0 ..< count).map { _ in pieces[rng.next(pieces.count)] }.joined(separator: "\n")
+            for line in lineStarts(text).indices {
+                let selection = caret(line: line, in: text)
+                if let after = applied(ListIndentation.indent(in: text, selection: selection), to: text) {
+                    assertSound(text, after, outdent: false, selection: selection)
+                }
+                if let after = applied(ListIndentation.outdent(in: text, selection: selection), to: text) {
+                    assertSound(text, after, outdent: true, selection: selection)
+                }
+            }
+        }
+    }
+
+    private struct SeededGenerator {
+        var state: UInt64
+
+        mutating func next(_ bound: Int) -> Int {
+            state &+= 0x9E37_79B9_7F4A_7C15
+            var z = state
+            z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+            z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+            return Int((z ^ (z >> 31)) % UInt64(bound))
+        }
     }
 
     // MARK: - Acceptance 8: selection
