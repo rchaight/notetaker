@@ -637,7 +637,8 @@ struct SubstringCompletionTests {
     @Test func nestedTaskLinesIndentByLevel() {
         let text = "- [ ] parent\n  - [ ] child\n    - [ ] grandchild\nplain\n"
         let storage = NSTextStorage(string: text)
-        MarkdownHighlighter.highlight(storage)
+        // Live: Source adds no first-line indent (editor-modes/05).
+        MarkdownHighlighter.highlight(storage, reveal: RevealScope.at(NSRange(location: 0, length: 0), in: text))
         let ns = text as NSString
 
         func indent(of marker: String) -> CGFloat {
