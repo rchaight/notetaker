@@ -322,7 +322,7 @@ struct CalendarView: View {
     }
 }
 
-private extension Color {
+extension Color {
     init?(hex: String?) {
         guard let hex, hex.hasPrefix("#"), hex.count == 7,
               let v = UInt32(hex.dropFirst(), radix: 16)
