@@ -119,7 +119,8 @@
             window.makeKeyAndOrderFront(nil)
             await spin(0.3)
             let view = try #require(try find(#require(window.contentView)))
-            let clip = try #require(view.enclosingScrollView).contentView
+            let scroller = try #require(view.enclosingScrollView)
+            let clip = scroller.contentView
             clip.postsBoundsChangedNotifications = true
             view.postsFrameChangedNotifications = true
             let recorder = Recorder()
