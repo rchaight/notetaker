@@ -146,6 +146,10 @@ struct EditorParseCache {
                 if textView.string != text {
                     context.coordinator.replaceTextFromOutside(text, in: textView)
                     textSwapped = true
+                } else {
+                    // `makeCoordinator` already overwrote the theme, so
+                    // compare against what this storage was styled with.
+                    context.coordinator.restyleIfStale(textView)
                 }
                 context.coordinator.applyProofing(proofing, to: textView, recheck: textSwapped)
                 // `dismantleNSView` removed them; a reused view needs its clicks back.
@@ -251,11 +255,6 @@ struct EditorParseCache {
             guard let textView = scrollView.documentView as? NSTextView else { return }
             (textView as? MarkdownTextView)?.importAttachments = importAttachments
             (textView as? MarkdownTextView)?.maxTextWidth = maxTextWidth
-            let modeChanged = context.coordinator.livePreview != livePreview
-                || context.coordinator.focusMode != focusMode
-                || context.coordinator.theme.baseFontSize != theme.baseFontSize
-                || context.coordinator.theme.fontDesign != theme.fontDesign
-                || context.coordinator.theme.findHighlightName != theme.findHighlightName
             context.coordinator.theme = theme
             context.coordinator.livePreview = livePreview
             context.coordinator.focusMode = focusMode
@@ -270,8 +269,8 @@ struct EditorParseCache {
             if textView.string != text {
                 context.coordinator.replaceTextFromOutside(text, in: textView)
                 textSwapped = true
-            } else if modeChanged {
-                context.coordinator.restyle(textView)
+            } else {
+                context.coordinator.restyleIfStale(textView)
             }
             // Replacing the whole string (switching notes) resets the
             // layout manager's spelling annotations, and nothing the user
@@ -412,6 +411,63 @@ struct EditorParseCache {
                 restyle(textView, afterEdit: false)
             }
 
+            /// Everything that decides how a storage is styled: the mode,
+            /// focus mode and the theme fields the attributes depend on.
+            struct StyleKey: Equatable {
+                var livePreview: Bool
+                var focusMode: Bool
+                var baseFontSize: CGFloat
+                var fontDesign: String
+                var headingScale: CGFloat
+                var findHighlightName: String
+                var textColor: PlatformColor
+                var accentColor: PlatformColor
+                var codeBackground: PlatformColor
+                var secondaryColor: PlatformColor
+            }
+
+            private final class StyleKeyBox {
+                let key: StyleKey
+                init(_ key: StyleKey) {
+                    self.key = key
+                }
+            }
+
+            /// What each text storage was last styled with. The cached
+            /// editor and a second window share this coordinator, so the
+            /// record is per storage, never a coordinator-wide flag that
+            /// the first window to update would consume.
+            /// Keyed by identity: NSTextStorage hashes and compares by its
+            /// contents, so a default map table would lose the record at
+            /// the first keystroke. A storage with no record has never been
+            /// styled here and gets a full pass; one that was styled and
+            /// then edited keeps its record (the edit path restyles it).
+            private let styledWith = NSMapTable<NSTextStorage, StyleKeyBox>(
+                keyOptions: [.weakMemory, .objectPointerPersonality], valueOptions: .strongMemory
+            )
+
+            var currentStyleKey: StyleKey {
+                StyleKey(
+                    livePreview: livePreview, focusMode: focusMode,
+                    baseFontSize: theme.baseFontSize, fontDesign: theme.fontDesign,
+                    headingScale: theme.headingScale, findHighlightName: theme.findHighlightName,
+                    textColor: theme.textColor, accentColor: theme.accentColor,
+                    codeBackground: theme.codeBackground, secondaryColor: theme.secondaryColor
+                )
+            }
+
+            /// A full pass when the storage was styled with something other
+            /// than what the coordinator wants now (a reused editor, or a
+            /// view update). No-op, and false, when nothing differs.
+            @discardableResult
+            func restyleIfStale(_ textView: NSTextView) -> Bool {
+                guard let storage = textView.textStorage,
+                      styledWith.object(forKey: storage)?.key != currentStyleKey
+                else { return false }
+                restyle(textView)
+                return true
+            }
+
             /// After a text edit: the same result, written only where the
             /// edit can have changed something.
             func restyleAfterEdit(_ textView: NSTextView) {
@@ -461,6 +517,7 @@ struct EditorParseCache {
                 frontmatterLength = MarkdownDocument(source: textView.string).bodyUTF16Offset
                 currentStyledRanges = styled
                 exclusionCache = nil
+                styledWith.setObject(StyleKeyBox(currentStyleKey), forKey: storage)
                 publishSelectionContext(for: textView)
             }
 
@@ -895,6 +952,14 @@ struct EditorParseCache {
             private var tableSnapshot: String?
 
             private func updateTableTracking(_ textView: NSTextView) {
+                // Source shows the file as typed: no automatic re-pad, and
+                // forget the anchor so a hand edit made in Source is not
+                // aligned later after a switch to Live.
+                guard livePreview else {
+                    tableAnchor = nil
+                    tableSnapshot = nil
+                    return
+                }
                 let ns = textView.string as NSString
                 let location = textView.selectedRange().location
                 // tableRegions refreshes in restyle, which runs AFTER this
@@ -1163,7 +1228,7 @@ struct EditorParseCache {
                         fragment.theme = theme
                         return fragment
                     }
-                    if let region = codeRegions.first(where: {
+                    if livePreview, let region = codeRegions.first(where: {
                         NSIntersectionRange($0.range, paragraphRange).length > 0
                     }) {
                         let fragment = CodeCardLayoutFragment(
@@ -1186,7 +1251,7 @@ struct EditorParseCache {
                         fragment.hovered = heading.key == hoveredHeadingKey
                         return fragment
                     }
-                    let chipHits = tagChipRanges.filter {
+                    let chipHits = !livePreview ? [] : tagChipRanges.filter {
                         NSIntersectionRange($0.range, paragraphRange).length > 0
                     }
                     if !chipHits.isEmpty {
@@ -1208,7 +1273,8 @@ struct EditorParseCache {
                         return fragment
                     }
                 }
-                if let paragraph = textElement as? NSTextParagraph {
+                // Source draws nothing over the raw syntax (spec E07).
+                if livePreview, let paragraph = textElement as? NSTextParagraph {
                     let content = paragraph.attributedString.string
                     if BlockquoteDetection.isQuoteParagraph(content) {
                         let fragment = QuoteBarLayoutFragment(
@@ -1788,7 +1854,7 @@ struct EditorParseCache {
                         fragment.theme = theme
                         return fragment
                     }
-                    if let region = codeRegions.first(where: {
+                    if livePreview, let region = codeRegions.first(where: {
                         NSIntersectionRange($0.range, paragraphRange).length > 0
                     }) {
                         let fragment = CodeCardLayoutFragment(
@@ -1812,7 +1878,7 @@ struct EditorParseCache {
                         fragment.hovered = true
                         return fragment
                     }
-                    let chipHits = tagChipRanges.filter {
+                    let chipHits = !livePreview ? [] : tagChipRanges.filter {
                         NSIntersectionRange($0.range, paragraphRange).length > 0
                     }
                     if !chipHits.isEmpty {
@@ -1834,7 +1900,8 @@ struct EditorParseCache {
                         return fragment
                     }
                 }
-                if let paragraph = textElement as? NSTextParagraph {
+                // Source draws nothing over the raw syntax (spec E07).
+                if livePreview, let paragraph = textElement as? NSTextParagraph {
                     let content = paragraph.attributedString.string
                     if BlockquoteDetection.isQuoteParagraph(content) {
                         let fragment = QuoteBarLayoutFragment(
