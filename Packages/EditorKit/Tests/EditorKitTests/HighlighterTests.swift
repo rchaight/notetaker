@@ -51,9 +51,11 @@ import Testing
 }
 
 @Suite(.serialized) @MainActor struct HighlighterTests {
+    /// Live, the caret after the text (Source has its own look: SourceLookTests).
     private func storage(_ text: String) -> NSTextStorage {
         let storage = NSTextStorage(string: text)
-        MarkdownHighlighter.highlight(storage)
+        let end = NSRange(location: storage.length, length: 0)
+        MarkdownHighlighter.highlight(storage, reveal: RevealScope.at(end, in: text))
         return storage
     }
 
