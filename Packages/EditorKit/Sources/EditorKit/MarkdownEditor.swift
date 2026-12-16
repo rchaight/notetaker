@@ -169,6 +169,9 @@ struct EditorParseCache {
             scrollView.documentView = textView
             textView.importAttachments = importAttachments
             textView.delegate = context.coordinator
+            textView.linkMenuItems = { [weak coordinator = context.coordinator] index, view in
+                coordinator?.linkMenuItems(at: index, in: view) ?? []
+            }
             textView.allowsUndo = true
             textView.isRichText = false
             textView.usesFindBar = true
@@ -1214,6 +1217,63 @@ struct EditorParseCache {
                 let newLine = (updated as NSString).substring(with: newLineRange)
                 textView.insertText(newLine, replacementRange: lineRange)
                 return true
+            }
+
+            /// Right-click on a link, Source and Live alike: "Open Link" and
+            /// "Copy Link" for a web link (`LinkHitTest`), or "Open “Note”"
+            /// for a `[[wikilink]]` (what ⌘-click does). `MarkdownTextView`
+            /// puts these above the standard menu; an empty result leaves the
+            /// standard menu unchanged. `charIndex` comes from the same
+            /// point-to-index lookup ⌘-click uses, so the two cannot disagree
+            /// about which link is under the pointer.
+            func linkMenuItems(at charIndex: Int, in view: NSTextView) -> [NSMenuItem] {
+                let source = view.string
+                var items: [NSMenuItem] = []
+                if onOpenWikilink != nil, let link = WikilinkHitTest.link(at: charIndex, in: source) {
+                    // The note's title (or alias / heading), not the whole
+                    // folder path: a vault-relative target is too wide for a menu.
+                    let name = link.label.isEmpty ? "Link" : "“\(link.label)”"
+                    let item = NSMenuItem(
+                        title: "Open \(name)", action: #selector(openWikilinkFromMenu(_:)), keyEquivalent: ""
+                    )
+                    item.target = self
+                    item.representedObject = link
+                    items.append(item)
+                } else if let url = LinkHitTest.url(
+                    at: charIndex, in: source, styled: styledRanges(for: source)
+                ) {
+                    let open = NSMenuItem(
+                        title: "Open Link", action: #selector(openURLFromMenu(_:)), keyEquivalent: ""
+                    )
+                    let copy = NSMenuItem(
+                        title: "Copy Link", action: #selector(copyURLFromMenu(_:)), keyEquivalent: ""
+                    )
+                    // The menu title stays "Open Link" (the macOS wording);
+                    // the tooltip shows where it goes before it opens.
+                    open.toolTip = url.absoluteString
+                    for item in [open, copy] {
+                        item.target = self
+                        item.representedObject = url
+                        items.append(item)
+                    }
+                }
+                return items
+            }
+
+            @objc private func openWikilinkFromMenu(_ sender: NSMenuItem) {
+                guard let link = sender.representedObject as? Wikilink else { return }
+                onOpenWikilink?(link)
+            }
+
+            @objc private func openURLFromMenu(_ sender: NSMenuItem) {
+                guard let url = sender.representedObject as? URL else { return }
+                NSWorkspace.shared.open(url)
+            }
+
+            @objc private func copyURLFromMenu(_ sender: NSMenuItem) {
+                guard let url = sender.representedObject as? URL else { return }
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(url.absoluteString, forType: .string)
             }
         }
     }
