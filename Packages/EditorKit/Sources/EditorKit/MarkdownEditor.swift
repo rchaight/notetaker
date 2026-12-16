@@ -1275,10 +1275,8 @@ struct EditorParseCache {
             /// for a `[[wikilink]]` (what ⌘-click does). `MarkdownTextView`
             /// puts these above the standard menu; an empty result leaves the
             /// standard menu unchanged. `charIndex` comes from the same
-            /// point-to-index lookup ⌘-click uses, not from the
-            /// `textView(_:menu:for:at:)` delegate, whose index proved
-            /// unreliable on the TextKit 2 view (the user's right-click on a
-            /// wikilink showed no item while ⌘-click on it worked).
+            /// point-to-index lookup ⌘-click uses, so the two cannot disagree
+            /// about which link is under the pointer.
             func linkMenuItems(at charIndex: Int, in view: NSTextView) -> [NSMenuItem] {
                 let source = view.string
                 var items: [NSMenuItem] = []
