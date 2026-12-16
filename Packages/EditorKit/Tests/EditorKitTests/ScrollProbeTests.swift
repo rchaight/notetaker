@@ -1,6 +1,7 @@
 #if canImport(AppKit)
     import AppKit
     @testable import EditorKit
+    import MarkdownKit
     import SwiftUI
     import Testing
 
@@ -57,7 +58,7 @@
 
                 > a quote \(index)
 
-                ```swift
+                ```
                 let value = \(index)
                 print(value)
                 ```
@@ -90,6 +91,7 @@
             guard let layout = view.textLayoutManager, let content = layout.textContentManager,
                   let location = content.location(content.documentRange.location, offsetBy: offset),
                   let fragment = layout.textLayoutFragment(for: location),
+                  fragment.state == .layoutAvailable,
                   let clip = view.enclosingScrollView?.contentView
             else { return nil }
             return fragment.layoutFragmentFrame.minY + view.textContainerInset.height - clip.bounds.origin.y
@@ -137,6 +139,7 @@
             window.makeFirstResponder(view)
 
             let scripts: [(String, [String])] = [
+                ("returns", ["RET", "a", "RET", "b", "RET", "c", "RET", "d", "RET", "e"]),
                 ("plain", ["p", "l", "a", "i", "n"]),
                 ("bullets", ["-", " ", "a", "RET", "TAB", "b", "RET", "c"]),
                 ("bold", ["*", "*", "b", "o", "*", "*", " ", "x"]),
@@ -168,17 +171,21 @@
                             view.setSelectedRange(NSRange(location: anchor, length: 0))
                             view.scrollRangeToVisible(NSRange(location: anchor, length: 0))
                             await spin(0.25)
-                            let y = screenY(anchor, view) ?? 0
+                            if let layout = view.textLayoutManager { layout.ensureLayout(for: layout.documentRange) }
+                            await spin(0.05)
+                            let y = screenY(anchor, view) ?? -1
                             let wanted: CGFloat = place == "middle" ? 300 : clip.bounds.height - 30
                             clip.scroll(to: NSPoint(x: 0, y: clip.bounds.origin.y + y - wanted))
                             view.enclosingScrollView?.reflectScrolledClipView(clip)
                             await spin(0.25)
                             lines.append(
-                                "== \(sections) \(live ? "live" : "source") \(place) \(name) len=\(ns.length) caret@\(r(screenY(anchor, view)))"
+                                "== \(sections) \(live ? "live" : "source") \(place) \(name) clipH=\(r(clip.bounds.height)) caret@\(r(screenY(anchor, view)))"
                             )
                             for key in keys {
                                 recorder.origins = [clip.bounds.origin.y]
                                 recorder.heights = [view.frame.height]
+                                let quote = below + growth(view, sections, name, place, live)
+                                var fonts = [font(quote + 2, view)]
                                 var tops = [r(screenY(above, view))]
                                 var bottoms = [r(screenY(below + growth(view, sections, name, place, live), view))]
                                 switch key {
@@ -188,6 +195,9 @@
                                     view.insertText(key, replacementRange: view.selectedRange())
                                 }
                                 for step in 0 ..< 14 {
+                                    fonts.append(font(
+                                        below + 2 + growth(view, sections, name, place, live), view
+                                    ))
                                     tops.append(r(screenY(above, view)))
                                     bottoms.append(r(
                                         screenY(below + growth(view, sections, name, place, live), view)
@@ -200,9 +210,10 @@
                                 let moved = top.contains(">") || origins.contains(">")
                                 let bounced = bottom.split(separator: ">").count > 2
                                 let sizes = heights.split(separator: ">").count > 2
-                                if moved || bounced || sizes {
+                                let restyled = collapse(fonts)
+                                if moved || bounced || sizes || restyled.contains(">") {
                                     lines.append(
-                                        " \(key): \(moved ? "MOVED " : "")\(bounced ? "BOUNCE " : "")above \(top) below \(bottom) clip \(origins) height \(heights)"
+                                        " \(key): \(moved ? "MOVED " : "")\(bounced ? "BOUNCE " : "")above \(top) below \(bottom) clip \(origins) height \(heights) fontBelow \(restyled)"
                                     )
                                 }
                             }
@@ -212,6 +223,28 @@
             }
             for line in lines {
                 print("PROBE \(line)")
+            }
+        }
+
+        private func font(_ offset: Int, _ view: MarkdownTextView) -> String {
+            guard let storage = view.textStorage, offset < storage.length,
+                  let font = storage.attribute(.font, at: offset, effectiveRange: nil) as? NSFont
+            else { return "?" }
+            return font.fontName.contains("Mono") ? "CODE" : "text"
+        }
+
+        @Test func timing() {
+            for sections in [25, 45, 70, 140, 280, 560] {
+                let text = note(sections: sections)
+                let clock = ContinuousClock()
+                var best = Duration.seconds(100)
+                for _ in 0 ..< 5 {
+                    best = min(best, clock.measure {
+                        let styled = MarkdownHighlighter.parse(text)
+                        _ = SyntaxMarkers.markerGroups(in: text, styled: styled)
+                    })
+                }
+                print("PROBE TIME \((text as NSString).length) chars: \(best)")
             }
         }
 

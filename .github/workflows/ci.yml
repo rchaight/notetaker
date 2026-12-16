@@ -13,13 +13,18 @@ jobs:
       - name: Probe
         run: |
           cd Packages/EditorKit
-          swift test --filter ScrollProbeTests > /tmp/p.log 2>&1 && ok=1 || ok=0
-          if [ $ok = 0 ]; then ../../scripts/ci-annotate.sh /tmp/p.log probe; fi
-          grep '^PROBE' /tmp/p.log | sed 's/^PROBE //' > /tmp/probe.txt || true
-          wc /tmp/probe.txt
-          tail -c 20000 /tmp/p.log > /tmp/tail.txt
+          run() { swift test --filter ScrollProbeTests > /tmp/$1.log 2>&1 || ../../scripts/ci-annotate.sh /tmp/$1.log $1; grep '^PROBE' /tmp/$1.log | sed 's/^PROBE //' > /tmp/$1.txt || true; }
+          run new
+          swift test -c release -Xswiftc -enable-testing --filter ScrollProbeTests/timing > /tmp/rel.log 2>&1 || true
+          grep '^PROBE TIME' /tmp/rel.log > /tmp/release.txt || tail -c 3000 /tmp/rel.log > /tmp/release.txt
+          git fetch -q --depth 1 origin editor/fixes-rc3
+          rm -rf Sources/EditorKit && git checkout -q FETCH_HEAD -- Sources/EditorKit
+          rm -f Tests/EditorKitTests/FenceTypingTests.swift
+          git checkout -q FETCH_HEAD -- Tests/EditorKitTests/EditRestyleTests.swift Tests/EditorKitTests/SourceDecorationTests.swift
+          run old
           cd "$RUNNER_TEMP" && rm -rf out && mkdir out && cd out
           git init -q && git checkout -q -b probe/results
-          cp /tmp/probe.txt /tmp/tail.txt .
+          cp /tmp/new.txt /tmp/old.txt /tmp/release.txt .
+          tail -c 20000 /tmp/new.log > newtail.txt; tail -c 8000 /tmp/old.log > oldtail.txt
           git add . && git -c user.name=ci -c user.email=ci@example.invalid commit -qm "probe results [skip ci]"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" probe/results
