@@ -536,12 +536,17 @@ final class VaultIndexService {
         guard let root, let indexer else { return false }
         guard let line = await Self.quickAddLine(for: input) else { return false }
         let inbox = root.appendingPathComponent("Inbox.md")
-        let existing = await (try? store.readString(at: inbox)) ?? "# Inbox\n"
+        await beforeNoteMutation?("Inbox.md")
+        // An Inbox that exists but can't be read is left alone: the add fails.
+        guard let existing = try? await store.readString(at: inbox, orStartWith: "# Inbox\n")
+        else { return false }
         let updated = (existing.hasSuffix("\n") ? existing : existing + "\n")
             + line + "\n"
         do {
             try await store.writeString(updated, to: inbox)
-            try indexer.index(noteId: "Inbox.md", contents: updated, modifiedAt: nil)
+            // Saved is saved: an index error here must not read as "not added" (a retry would
+            // add the task twice). The next scan catches up.
+            try? indexer.index(noteId: "Inbox.md", contents: updated, modifiedAt: nil)
             knownMTimes["Inbox.md"] = nil
             tasksVersion += 1
             onNoteMutated?("Inbox.md")
@@ -605,11 +610,10 @@ final class VaultIndexService {
                   contents: contents, anchorLine: task.line, expectedRawLine: task.rawLine
               )
         else {
-            try? await indexer.index(
-                noteId: task.noteId,
-                contents: (try? store.readString(at: url)) ?? "",
-                modifiedAt: nil
-            )
+            // Unreadable: keep what the index has rather than index the note as empty.
+            if let contents = try? await store.readString(at: url) {
+                try? indexer.index(noteId: task.noteId, contents: contents, modifiedAt: nil)
+            }
             tasksVersion += 1
             return
         }
@@ -835,7 +839,7 @@ final class VaultIndexService {
         let updated = (contents.hasSuffix("\n") ? contents : contents + "\n") + line + "\n"
         do {
             try await store.writeString(updated, to: url)
-            try indexer.index(noteId: noteId, contents: updated, modifiedAt: nil)
+            try? indexer.index(noteId: noteId, contents: updated, modifiedAt: nil)
             knownMTimes[noteId] = nil
             tasksVersion += 1
             onNoteMutated?(noteId)
@@ -1201,9 +1205,20 @@ final class VaultIndexService {
         guard let root, let indexer else { return }
         let folder = root.appendingPathComponent("Meetings", isDirectory: true)
         try? await store.createFolder(at: folder)
-        let noteId = "Meetings/\(person).md"
-        let url = root.appendingPathComponent("Meetings").appendingPathComponent(person + ".md")
-        let existing = await (try? store.readString(at: url)) ?? "# \(person)\n"
+        var name = person + ".md"
+        await beforeNoteMutation?("Meetings/\(name)")
+        var existing = "# \(person)\n"
+        do {
+            existing = try await store.readString(
+                at: folder.appendingPathComponent(name), orStartWith: existing
+            )
+        } catch {
+            // Their note exists but can't be read, and the meeting sheet is already closed: keep
+            // the log in a new note beside it. Never over the note, never dropped.
+            name = VaultNaming.uniqueFileName(base: person, ext: "md", in: folder)
+        }
+        let noteId = "Meetings/\(name)"
+        let url = folder.appendingPathComponent(name)
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd"
@@ -1212,7 +1227,7 @@ final class VaultIndexService {
             entry += "- \(item)\n"
         }
         let updated = (existing.hasSuffix("\n") ? existing : existing + "\n") + entry
-        try? await store.writeString(updated, to: url)
+        guard await (try? store.writeString(updated, to: url)) != nil else { return }
         try? indexer.index(noteId: noteId, contents: updated, modifiedAt: nil)
         knownMTimes[noteId] = nil
         tasksVersion += 1
@@ -1284,12 +1299,14 @@ final class VaultIndexService {
         try? await store.createFolder(at: folder)
         let noteId = "Meetings/\(person).md"
         let url = folder.appendingPathComponent(person + ".md")
-        let existing = await (try? store.readString(at: url)) ?? "# \(person)\n"
+        await beforeNoteMutation?(noteId)
+        guard let existing = try? await store.readString(at: url, orStartWith: "# \(person)\n")
+        else { return false }
         let line = "- [ ] \(text.trimmingCharacters(in: .whitespaces)) @\(person) ?discuss"
         let updated = (existing.hasSuffix("\n") ? existing : existing + "\n") + line + "\n"
         do {
             try await store.writeString(updated, to: url)
-            try indexer.index(noteId: noteId, contents: updated, modifiedAt: nil)
+            try? indexer.index(noteId: noteId, contents: updated, modifiedAt: nil)
             knownMTimes[noteId] = nil
             tasksVersion += 1
             onNoteMutated?(noteId)
@@ -1417,8 +1434,8 @@ final class VaultIndexService {
             nil
         }
 
-        if let updated {
-            try? await store.writeString(updated, to: url)
+        // A failed write indexes what is still on disk, so the task stays open in every list.
+        if let updated, await (try? store.writeString(updated, to: url)) != nil {
             try? indexer.index(noteId: task.noteId, contents: updated, modifiedAt: nil)
             onNoteMutated?(task.noteId)
         } else {

@@ -312,7 +312,12 @@ struct ProjectDetailView: View {
                         let input = newTaskText.trimmingCharacters(in: .whitespaces)
                         guard !input.isEmpty else { return }
                         newTaskText = ""
-                        Task { _ = await service.addTask(to: project.id, input: input) }
+                        Task {
+                            // Not saved: give the text back.
+                            if await !service.addTask(to: project.id, input: input), newTaskText.isEmpty {
+                                newTaskText = input
+                            }
+                        }
                     }
                 }
                 ForEach(tasks) { task in

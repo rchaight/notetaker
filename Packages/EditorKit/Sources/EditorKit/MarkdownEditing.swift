@@ -36,6 +36,10 @@ public enum EditorCommand: Equatable, Sendable {
     case tableDeleteRow
     case tableDeleteColumn
     case tableAlign
+    /// Nest / un-nest by the list's real structure (`ListIndentation`).
+    /// Refusals and non-applicable cases return nil from `apply`.
+    case indent
+    case outdent
 }
 
 /// A one-shot command request: the UUID lets the editor execute exactly
@@ -78,6 +82,16 @@ public enum MarkdownEditing {
             return insertBlock(block, cursorOffset: cursorOffset, in: ns, selection: selection)
         case .tableInsertRow, .tableInsertColumn, .tableDeleteRow, .tableDeleteColumn, .tableAlign:
             return TableEditing.edit(for: command, in: text, selection: selection)
+        case .indent:
+            if case let .edit(edit) = ListIndentation.indent(in: text, selection: selection) {
+                return edit
+            }
+            return nil
+        case .outdent:
+            if case let .edit(edit) = ListIndentation.outdent(in: text, selection: selection) {
+                return edit
+            }
+            return nil
         case .link:
             let selected = ns.substring(with: selection)
             let label = selected.isEmpty ? "link text" : selected
@@ -270,7 +284,14 @@ public extension MarkdownEditing {
 
         let contentAfterPrefix = line.dropFirst(item.indent.count + item.prefix.count)
         if contentAfterPrefix.trimmingCharacters(in: .whitespaces).isEmpty {
-            // Empty item: Return ends the list (strip the prefix, keep line).
+            // Empty nested item: Return steps out one level, keeping the marker.
+            if !item.indent.isEmpty,
+               case let .edit(edit) = ListIndentation.outdent(
+                   in: text, selection: NSRange(location: selection.location, length: 0)
+               ) {
+                return edit
+            }
+            // Empty item at the margin: Return ends the list (strip the prefix, keep line).
             let prefixRange = NSRange(
                 location: lineRange.location + (item.indent as NSString).length,
                 length: (item.prefix as NSString).length
@@ -285,41 +306,6 @@ public extension MarkdownEditing {
         return EditResult(
             range: selection, replacement: insertion,
             selection: NSRange(location: selection.location + (insertion as NSString).length, length: 0)
-        )
-    }
-
-    /// Tab / Shift-Tab on list lines: nest or un-nest by two spaces.
-    /// nil when the selection isn't on list items (caller inserts a tab).
-    static func indentListItems(in text: String, selection: NSRange, outdent: Bool) -> EditResult? {
-        let ns = text as NSString
-        guard selection.location != NSNotFound, NSMaxRange(selection) <= ns.length else { return nil }
-        let lineRange = ns.paragraphRange(for: selection)
-        let block = ns.substring(with: lineRange)
-        let hadNewline = block.hasSuffix("\n")
-        let lines = (hadNewline ? String(block.dropLast()) : block).components(separatedBy: "\n")
-        guard lines.contains(where: { parseListPrefix($0) != nil }) else { return nil }
-
-        let updated = lines.map { line -> String in
-            guard parseListPrefix(line) != nil else { return line }
-            if outdent {
-                if line.hasPrefix("  ") {
-                    return String(line.dropFirst(2))
-                }
-                if line.hasPrefix("\t") {
-                    return String(line.dropFirst(1))
-                }
-                return line
-            }
-            return "  " + line
-        }
-        let replacement = updated.joined(separator: "\n") + (hadNewline ? "\n" : "")
-        let delta = (replacement as NSString).length - (block as NSString).length
-        return EditResult(
-            range: lineRange, replacement: replacement,
-            selection: NSRange(
-                location: max(lineRange.location, selection.location + (outdent ? max(delta, -2) : 2)),
-                length: selection.length
-            )
         )
     }
 
