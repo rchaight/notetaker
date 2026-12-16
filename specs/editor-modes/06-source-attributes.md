@@ -110,3 +110,14 @@ The order of writes for Live is untouched. Spec 01's dirty rules need no change:
 ## Builder model
 
 opus (edits the attribute pipeline that the equivalence tests guard).
+
+## Review follow-ups (2026-12-16, after the round-1 pass; none blocking)
+
+PR #30 passed at `4de008b`.
+
+1. **Owner decision: a note that opens with a `---` rule.** `Frontmatter.split` takes everything from a first-line `---` to the next `---` line as frontmatter, whatever lies between. Live already draws that region as a card. Source now shows it plain grey, and in both modes it has no heading folds and its checkboxes don't toggle, while the To-Do list still shows its tasks (`NoteIndexer.swift:63` scans the whole file). **Security caution:** the same split decides whether a note is `locked`, and `ExportPolicy` and the MCP redaction rely on locked notes being recognised. Don't tighten it so that a block holding `locked: true` stops counting. A separate, editor-only "looks like frontmatter" test is safer.
+2. **Frontmatter contrast in Source** is tertiary grey and doesn't lift when the caret is inside, unlike Live. Check legibility on device in light mode; secondary grey is the one-line alternative.
+3. **Typing a closing `---` fence** makes the line above bold (Source) or large (Live) at the `--` step.
+4. **`App/Notes/NoteInspector.swift:17`** parses the note itself, so its outline can list frontmatter or the line above an empty bullet as headings. Use `MarkdownHighlighter.parse`.
+5. **Test gaps:** nothing pins the Source checkbox token at `ListIndentLayout.swift:303-304`; the `serif` and `rounded` designs are untested in Source.
+6. The comment at `ProofingExclusions.swift:25` still names `MarkdownStyler.styleRanges`.
