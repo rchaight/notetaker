@@ -97,6 +97,12 @@ import UniformTypeIdentifiers
                 }
                 return
             }
+            // An edit away from the caret (a ticked checkbox, a re-aligned
+            // table) is no reason to scroll to it.
+            guard target == selectedRange() else {
+                super.insertText(string, replacementRange: replacementRange)
+                return
+            }
             scrollingNoFurtherThanTheCaret {
                 super.insertText(string, replacementRange: replacementRange)
             }
@@ -150,12 +156,16 @@ import UniformTypeIdentifiers
                 return
             }
             let before = clip.bounds.origin.y
+            // A completion inserts from within an insertion.
+            let outerShift = placeShift
             placeShift = 0
             insert()
+            let shift = placeShift
+            placeShift += outerShift
             guard let caret = caretRect() else { return }
             let margin = textContainerInset.height
             let insets = clip.contentInsets
-            var y = before + placeShift
+            var y = before + shift
             y = max(y, caret.maxY + margin - (clip.bounds.height - insets.bottom))
             y = min(y, caret.minY - margin - insets.top)
             scrollPage(clip, to: y)
@@ -496,7 +506,7 @@ import UniformTypeIdentifiers
         /// automatically (the command-apply path elsewhere in this file
         /// has the same shape) — the manual `textViewDidChange` call is
         /// what re-styles and syncs the text binding.
-        private func insertMarkdown(_ markdown: String, replacing range: NSRange) {
+        func insertMarkdown(_ markdown: String, replacing range: NSRange) {
             guard NSMaxRange(range) <= textStorage.length else { return }
             let previous = textStorage.attributedSubstring(from: range).string
             let insertedLength = (markdown as NSString).length

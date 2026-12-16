@@ -34,6 +34,9 @@ struct FenceTypingTests {
         ("- item\n\n  ``|\n\nafter\n", "- item\n\n  ```|\n  ```\n\nafter\n"),
         // The next block's fences must not be paired with this one.
         ("``|\n\n```\ncode\n```\n", "```|\n```\n\n```\ncode\n```\n"),
+        ("a\r\n\r\n``|\r\n\r\nb\r\n", "a\r\n\r\n```|\r\n```\r\n\r\nb\r\n"),
+        // A fourth one lengthens both.
+        ("```|\n```\n\nafter\n", "````|\n````\n\nafter\n"),
     ])
     func theThirdBacktickBringsTheClosingFence(_ marked: String, _ expected: String) {
         #expect(backtick(marked) == expected)
@@ -50,6 +53,9 @@ struct FenceTypingTests {
 
     @Test(arguments: [
         "|", "`|", "a ``|", "``| a", "```|", "`|`",
+        "```|\ncode\n```\n", "```\ncode\n```|\n",
+        // ``` is code in these blocks, not their end.
+        "~~~\n``|\n```\n~~~\n", "````\n``|\n```\n````\n",
         "``|\ntext to enclose\n", // may be what the fence is for
         "```\ncode\n``|\n", // closes the block above
         "---\ntitle: x\n``|\n---\n\nbody\n", // frontmatter

@@ -16,12 +16,27 @@ public enum FenceTyping {
     /// - It completes ``` inside a block, right above the block's closing
     ///   fence: the caret moves behind that fence, so closing a block by hand
     ///   out of habit does not open another one.
+    /// - It lengthens the opening fence of an empty pair: the closing one
+    ///   grows too, or it would no longer close the block.
     public static func backtick(in text: String, selection: NSRange) -> EditResult? {
         let ns = text as NSString
-        guard let line = Line(at: selection, in: ns), line.caretAtEnd, line.isFence(backticks: 2) else { return nil }
+        guard let line = Line(at: selection, in: ns), line.caretAtEnd, line.backticks >= 2 else { return nil }
         let next = line.next(in: ns)
-        if isInCode(line.range, text: text) {
-            guard let next, next.isFence(backticks: 3) else { return nil }
+        if line.backticks > 2 {
+            guard let next, isEmptyPair(line, next, text: text) else { return nil }
+            let rest = NSRange(
+                location: selection.location, length: NSMaxRange(next.range) - selection.location
+            )
+            return EditResult(
+                range: rest, replacement: "`" + ns.substring(with: rest) + "`",
+                selection: NSRange(location: selection.location + 1, length: 0)
+            )
+        }
+        if let block = codeBlocks(text).first(where: { NSIntersectionRange($0, line.range).length > 0 }) {
+            // The line below has to be this block's last one, not code in it.
+            guard let next, next.backticks == 3, block.location < line.range.location,
+                  NSMaxRange(block) > next.range.location, NSMaxRange(block) <= next.end
+            else { return nil }
             let end = NSMaxRange(next.range)
             return EditResult(
                 range: NSRange(location: line.range.location, length: end - line.range.location),
@@ -30,12 +45,12 @@ public enum FenceTyping {
             )
         }
         guard next?.isBlank ?? true else { return nil }
-        let insertion = "`\n" + line.indent + "```"
+        let insertion = "`" + (line.lineBreak.isEmpty ? "\n" : line.lineBreak) + line.indent + "```"
         // Only when it really makes a block here: not in the frontmatter, not
         // where the line continues a paragraph of its own.
         let edited = ns.replacingCharacters(in: selection, with: insertion)
         let opening = NSRange(location: line.range.location, length: line.range.length + 1)
-        guard isInCode(opening, text: edited) else { return nil }
+        guard opensBlock(opening, text: edited) else { return nil }
         return EditResult(
             range: selection, replacement: insertion,
             selection: NSRange(location: selection.location + 1, length: 0)
@@ -46,9 +61,8 @@ public enum FenceTyping {
     /// or the closing one would open a block over everything below it.
     public static func deleteBackward(in text: String, selection: NSRange) -> EditResult? {
         let ns = text as NSString
-        guard let line = Line(at: selection, in: ns), line.caretAtEnd, line.isFence(backticks: 3),
-              let next = line.next(in: ns), next.isFence(backticks: 3), next.indent == line.indent,
-              opensBlock(line.range, text: text)
+        guard let line = Line(at: selection, in: ns), line.caretAtEnd, line.backticks == 3,
+              let next = line.next(in: ns), isEmptyPair(line, next, text: text)
         else { return nil }
         return EditResult(
             range: NSRange(location: selection.location - 1, length: NSMaxRange(next.range) - selection.location + 1),
@@ -63,23 +77,28 @@ public enum FenceTyping {
         /// Without the line break.
         let range: NSRange
         let text: String
+        /// Empty on the last line.
+        let lineBreak: String
+        /// Where the next line starts.
+        let end: Int
         let caretAtEnd: Bool
 
         /// The line a caret is on; nil for a selection.
         init?(at selection: NSRange, in ns: NSString) {
             guard selection.length == 0, selection.location >= 0, selection.location <= ns.length else { return nil }
             var start = 0
-            var end = 0
-            ns.getLineStart(&start, end: nil, contentsEnd: &end, for: selection)
-            range = NSRange(location: start, length: end - start)
+            var next = 0
+            var contentsEnd = 0
+            ns.getLineStart(&start, end: &next, contentsEnd: &contentsEnd, for: selection)
+            range = NSRange(location: start, length: contentsEnd - start)
             text = ns.substring(with: range)
-            caretAtEnd = selection.location == end
+            lineBreak = ns.substring(with: NSRange(location: contentsEnd, length: next - contentsEnd))
+            end = next
+            caretAtEnd = selection.location == contentsEnd
         }
 
         func next(in ns: NSString) -> Line? {
-            var end = 0
-            ns.getLineStart(nil, end: &end, contentsEnd: nil, for: range)
-            guard end > NSMaxRange(range) else { return nil }
+            guard !lineBreak.isEmpty else { return nil }
             return Line(at: NSRange(location: end, length: 0), in: ns)
         }
 
@@ -91,10 +110,11 @@ public enum FenceTyping {
             text.allSatisfy { $0 == " " || $0 == "\t" }
         }
 
-        /// Nothing but this many backticks, after the indent.
-        func isFence(backticks: Int) -> Bool {
+        /// How many backticks the line consists of, after the indent; 0 when
+        /// there is anything else on it.
+        var backticks: Int {
             let rest = text.dropFirst(indent.count)
-            return rest.count == backticks && rest.allSatisfy { $0 == "`" }
+            return rest.allSatisfy { $0 == "`" } ? rest.count : 0
         }
     }
 
@@ -110,8 +130,9 @@ public enum FenceTyping {
         }
     }
 
-    private static func isInCode(_ line: NSRange, text: String) -> Bool {
-        codeBlocks(text).contains { NSIntersectionRange($0, line).length > 0 }
+    /// An opening fence with its closing one right below.
+    private static func isEmptyPair(_ line: Line, _ next: Line, text: String) -> Bool {
+        next.backticks == line.backticks && next.indent == line.indent && opensBlock(line.range, text: text)
     }
 
     /// Whether a code block starts on `line`.

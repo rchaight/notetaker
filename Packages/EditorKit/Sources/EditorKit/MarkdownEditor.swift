@@ -1796,6 +1796,22 @@ struct EditorParseCache {
                 return outcome
             }
 
+            /// A typed backtick or Backspace that concerns a code fence.
+            private func fenceEdit(
+                in text: String, replacing range: NSRange, with replacement: String, view: UITextView
+            ) -> EditResult? {
+                guard view.markedTextRange == nil else { return nil }
+                let selection = view.selectedRange
+                if replacement == "`", range == selection {
+                    return FenceTyping.backtick(in: text, selection: selection)
+                }
+                if replacement.isEmpty, range.length == 1,
+                   selection == NSRange(location: NSMaxRange(range), length: 0) {
+                    return FenceTyping.deleteBackward(in: text, selection: selection)
+                }
+                return nil
+            }
+
             public func textView(
                 _ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText replacement: String
             ) -> Bool {
@@ -1806,14 +1822,17 @@ struct EditorParseCache {
                     }
                 }
                 let full = textView.text ?? ""
+                // Through the view's own undo: the typed backticks before it
+                // are in UIKit's, which would otherwise undo them alone.
+                if let view = textView as? MarkdownUITextView,
+                   let edit = fenceEdit(in: full, replacing: range, with: replacement, view: view) {
+                    view.insertMarkdown(edit.replacement, replacing: edit.range)
+                    view.selectedRange = edit.selection
+                    return false
+                }
                 let edit: EditResult? = switch replacement {
                 case "\n" where range.length == 0:
                     MarkdownEditing.newlineContinuation(in: full, selection: range)
-                case "`" where range == textView.selectedRange && textView.markedTextRange == nil:
-                    FenceTyping.backtick(in: full, selection: range)
-                case "" where range.length == 1 && textView.selectedRange
-                    == NSRange(location: NSMaxRange(range), length: 0):
-                    FenceTyping.deleteBackward(in: full, selection: textView.selectedRange)
                 default:
                     nil
                 }
