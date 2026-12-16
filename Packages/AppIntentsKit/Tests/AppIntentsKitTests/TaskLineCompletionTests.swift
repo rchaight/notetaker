@@ -37,7 +37,7 @@ struct TaskLineCompletionTests {
         #expect(result.hasPrefix("- [ ] water plants"))
         #expect(!result.contains("✅"))
         #expect(!result.contains(">2026-12-14"))
-        #expect(result.contains(">2026-12-"))
+        #expect(result.contains(">2026-12-21"))
     }
 
     @Test func relocatedLineStillCompletes() {
@@ -45,6 +45,18 @@ struct TaskLineCompletionTests {
         let contents = "new line above\n# Inbox\n\(raw)\n"
         let result = complete(contents, anchor: 1, raw: raw)
         #expect(result == "new line above\n# Inbox\n- [x] call Amber ✅2026-12-14\n")
+    }
+
+    @Test func windowsLineEndingsSurvive() {
+        let raw = "- [ ] call Amber\r" // the index keeps the trailing CR
+        let result = complete("# Inbox\r\n\(raw)\n- [ ] other\r\n", anchor: 1, raw: raw)
+        #expect(result == "# Inbox\r\n- [x] call Amber ✅2026-12-14\r\n- [ ] other\r\n")
+    }
+
+    @Test func ofIdenticalLinesOnlyTheAnchoredOneCompletes() {
+        let raw = "- [ ] call Amber"
+        let result = complete("\(raw)\ntext\n\(raw)\n", anchor: 2, raw: raw)
+        #expect(result == "\(raw)\ntext\n- [x] call Amber ✅2026-12-14\n")
     }
 
     @Test func driftedLineReturnsNil() {

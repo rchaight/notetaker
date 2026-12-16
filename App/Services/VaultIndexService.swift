@@ -237,7 +237,7 @@ final class VaultIndexService {
 
     /// Today-tasks snapshot for the widget, via the app-group container.
     /// Fails silently when the group isn't provisioned (ad-hoc dev builds).
-    private func publishWidgetSnapshot() {
+    func publishWidgetSnapshot() {
         guard AppGroup.containerURL != nil else { return }
         let open = (try? database?.openTasks()) ?? []
         let buckets = Dictionary(grouping: open) {

@@ -185,7 +185,7 @@ All three modifiers go on **`body`'s outer chain** (after the `ZStack`, next to 
 `NotetakerApp.swift`: add `.handlesExternalEvents(matching: [])` to the `WindowGroup("Task", id: "task-detail", …)` scene (~`:72-84`) so a URL never spawns an empty Task window. One modifier; nothing else in that file (leave the `commands:` / `undoCenter:` arguments and `.commands { NotetakerCommands(bus: commands) }` as they are).
 
 `route(_:)`:
-- **Locked (06 §15.3 C1): `if locked { pendingDeepLink = link; return }` is the first line.** Nothing is routed, no note is opened and no signal is raised while the lock screen is up.
+- **Locked or lock due (06 §15.3 C1, widened by the round-1 review): `if isLockedOrDue { pendingDeepLink = link; return }` is the first line.** On a warm resume the URL can arrive before `.active` applies a lock that is already due, so `isLockedOrDue` also asks `AppLockPolicy.shouldLock` with that handler's inputs. Nothing is routed, no note is opened and no signal is raised while the lock screen is up.
 - `.today`: iOS `selectedTab = "today"`; macOS `selectedTab = "todo"`.
 - `.tasks`: `selectedTab = "todo"` on both.
 - `.capture`: if `indexService.state != .ready` → park in `pendingDeepLink`; else `show("todo") { quickAddSignal += 1 }` (the path ⇧⌘N takes).

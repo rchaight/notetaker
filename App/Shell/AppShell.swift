@@ -148,7 +148,7 @@ struct AppShell: View {
         }
         .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
         .onChange(of: indexService.state) {
-            if indexService.state == .ready, let link = pendingDeepLink {
+            if indexService.state != .starting, let link = pendingDeepLink {
                 pendingDeepLink = nil
                 route(link)
             }
@@ -225,6 +225,9 @@ struct AppShell: View {
                         ?? open.first(where: { $0.noteId == noteId && $0.rawLine == rawLine })
                     else { return false }
                     await service.toggle(record)
+                    // `toggle` writes nothing for a drifted or unreadable line, so let the index,
+                    // which it just refreshed, say what the widget shows.
+                    service.publishWidgetSnapshot()
                     return true
                 }
             #endif
@@ -340,10 +343,33 @@ struct AppShell: View {
         }
     }
 
-    /// Sends a `notetaker://` link to its destination. While locked, or until the index is ready
-    /// for the routes that need it, the link is parked in `pendingDeepLink` and routed once.
+    /// Locked, or about to be: on a warm resume a URL can arrive before `.active` applies a lock
+    /// that is already due. Same inputs as that handler, so the lock follows and `unlock()` delivers.
+    private var isLockedOrDue: Bool {
+        locked || AppLockPolicy.shouldLock(
+            enabled: appLockEnabled,
+            lastUnlocked: lastUnlocked,
+            backgroundedAt: backgroundedAt,
+            gracePeriod: appLockGrace
+        )
+    }
+
+    /// Whether `link` can't be routed by the index yet: parked while the index starts, sent to
+    /// Today when it failed (it would otherwise wait for ever).
+    private func deferredUntilIndexed(_ link: DeepLink) -> Bool {
+        switch indexService.state {
+        case .ready: return false
+        case .starting: pendingDeepLink = link
+        case .failed: route(.today)
+        }
+        return true
+    }
+
+    /// Sends a `notetaker://` link to its destination. While locked (or due to be), or until the
+    /// index is ready for the routes that need it, the link is parked in `pendingDeepLink` and
+    /// routed once.
     private func route(_ link: DeepLink) {
-        if locked {
+        if isLockedOrDue {
             pendingDeepLink = link
             return
         }
@@ -357,14 +383,12 @@ struct AppShell: View {
         case .tasks:
             selectedTab = "todo"
         case .capture:
-            guard indexService.state == .ready else {
-                pendingDeepLink = link
+            if deferredUntilIndexed(link) {
                 return
             }
             show("todo") { quickAddSignal += 1 }
         case let .note(id, line):
-            guard indexService.state == .ready else {
-                pendingDeepLink = link
+            if deferredUntilIndexed(link) {
                 return
             }
             if notesModel.notesById[id] != nil {
@@ -374,8 +398,7 @@ struct AppShell: View {
                 route(.today)
             }
         case let .task(id):
-            guard indexService.state == .ready else {
-                pendingDeepLink = link
+            if deferredUntilIndexed(link) {
                 return
             }
             if indexService.openTasks().contains(where: { $0.id == id }) {

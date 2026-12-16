@@ -9,10 +9,12 @@
     /// notification actions in Track C. Works in whichever process runs it, as long as that
     /// process can reach the vault.
     enum TaskCompletion {
-        enum Outcome: String, Equatable, Sendable { case completed, drifted, unavailable }
+        /// `handledInApp`: the app's index service took it and republished the snapshot, which
+        /// shows the result; the line may have drifted and been left alone.
+        enum Outcome: String, Equatable, Sendable { case completed, handledInApp, drifted, unavailable }
 
         /// Set by `AppShell` while its index service is live in this process. Returns true when it
-        /// completed the task through `VaultIndexService`. Nil in the widget extension and in a
+        /// took the task through `VaultIndexService` and republished the snapshot. Nil in the widget extension and in a
         /// UI-less background launch.
         @MainActor static var inAppHandler: (@MainActor (_ taskId: String, _ rawLine: String) async -> Bool)?
 
@@ -28,11 +30,10 @@
         }
 
         private static func run(taskId: String, rawLine: String) async -> Outcome {
-            // 1. The app is alive: the service flushes the editor, writes, reindexes.
+            // 1. The app is alive: the service flushes the editor, writes, reindexes, republishes.
             let handler = await MainActor.run { inAppHandler }
             if let handler, await handler(taskId, rawLine) {
-                TaskSnapshot.load()?.removing(id: taskId)?.save()
-                return .completed
+                return .handledInApp
             }
 
             // 2. Headless: read, complete through the one pure primitive, write back.
