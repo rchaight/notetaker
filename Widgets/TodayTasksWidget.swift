@@ -1,30 +1,12 @@
+import AppIntentsKit
 import DesignKit
 import SwiftUI
 import WidgetKit
 
 /// "Today's Tasks" widget: reads the snapshot the app publishes to the
-/// app-group container on every reindex. Static v1 — tapping opens the
-/// app; inline check-off arrives with the interactive pass.
-struct TaskSnapshot: Codable {
-    struct Item: Codable, Identifiable {
-        var id: String
-        var text: String
-        var priority: Int?
-    }
-
-    var updated: Date
-    var todayCount: Int
-    var overdueCount: Int
-    var items: [Item]
-
-    static func load() -> TaskSnapshot? {
-        guard let container = AppGroup.containerURL else { return nil }
-        let url = container.appendingPathComponent("today-tasks.json")
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        return try? JSONDecoder().decode(TaskSnapshot.self, from: data)
-    }
-}
-
+/// app-group container on every reindex (`Shared/TaskSnapshot.swift`).
+/// Tapping opens Today; on iPhone a row's circle completes the task in
+/// the file, and (medium) the task text opens its detail.
 struct TodayEntry: TimelineEntry {
     let date: Date
     let snapshot: TaskSnapshot?
@@ -57,13 +39,24 @@ struct TodayProvider: TimelineProvider {
 
 struct TodayTasksWidgetView: View {
     let entry: TodayEntry
+    @Environment(\.widgetFamily) private var family
+
+    /// A check button needs a 28 pt row, so the iPhone widget lists three rows, not four.
+    private var rowLimit: Int {
+        #if os(iOS)
+            3
+        #else
+            4
+        #endif
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Label("Today", systemImage: "checklist")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
+                    .widgetAccentable()
                 Spacer()
                 if let snapshot = entry.snapshot, snapshot.overdueCount > 0 {
                     Text("\(snapshot.overdueCount) overdue")
@@ -72,27 +65,72 @@ struct TodayTasksWidgetView: View {
                 }
             }
             if let snapshot = entry.snapshot, !snapshot.items.isEmpty {
-                ForEach(snapshot.items.prefix(4)) { item in
+                let shown = snapshot.items.prefix(rowLimit)
+                ForEach(shown) { item in
                     HStack(spacing: 6) {
-                        Image(systemName: "circle")
-                            .font(.caption2)
-                            .foregroundStyle(item.priority.map { DS.Palette.priority($0).fill } ?? Color.accentColor)
-                        Text(item.text)
-                            .font(.caption)
-                            .lineLimit(1)
+                        check(for: item)
+                        title(for: item)
                     }
+                }
+                if snapshot.todayCount > shown.count {
+                    Text("+\(snapshot.todayCount - shown.count) more")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
             } else {
                 Spacer()
-                Text("All clear ✨")
+                Label("All clear", systemImage: "checkmark.circle")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity)
                 Spacer()
             }
         }
+        .widgetURL(DeepLink.today.url)
         .containerBackground(.background, for: .widget)
+    }
+
+    /// The circle: a button that completes the task on iPhone when the snapshot carries the
+    /// task's exact line; a plain image on the Mac or for an older snapshot.
+    @ViewBuilder
+    private func check(for item: TaskSnapshot.Item) -> some View {
+        let circle = Image(systemName: "circle")
+            .font(.caption2)
+            .foregroundStyle(item.priority.map { DS.Palette.priority($0).fill } ?? Color.accentColor)
+            .widgetAccentable()
+        #if os(iOS)
+            if let rawLine = item.rawLine {
+                Button(intent: CompleteTaskIntent(taskId: item.id, rawLine: rawLine)) {
+                    // 28 pt, not 44: a widget row cannot be taller (06 section 2's one documented exception).
+                    circle
+                        .frame(minWidth: 28, minHeight: 28)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Complete \(item.text)")
+            } else {
+                circle.accessibilityHidden(true)
+            }
+        #else
+            circle.accessibilityHidden(true)
+        #endif
+    }
+
+    /// The task text: a link to the task's detail in the medium widget; plain text in the small one,
+    /// where `Link` is unsupported and the widget's own tap opens Today.
+    @ViewBuilder
+    private func title(for item: TaskSnapshot.Item) -> some View {
+        let text = Text(item.text)
+            .font(.caption)
+            .lineLimit(1)
+        if family == .systemMedium {
+            Link(destination: DeepLink.task(id: item.id).url) {
+                text.foregroundStyle(.primary)
+            }
+        } else {
+            text
+        }
     }
 }
 

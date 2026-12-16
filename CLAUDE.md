@@ -32,7 +32,7 @@ Packages:
 - `Packages/AIKit` — `AIProvider` protocol: FoundationModels | Ollama | None. Private/on-device by default.
 - `Packages/SecurityKit` — app lock (LocalAuthentication), per-note locking, Keychain.
 - `Packages/DesignKit` — design tokens (`DS`: type roles, spacing, radii, semantic colours, priority / ?kind / label palettes with AA-contrast chip colours), `ChipView`, `IconButton`, `UndoCenter`/`UndoToast`. SwiftUI-only leaf: no I/O, no other package deps; the app, EditorKit and the widget import it.
-- `Packages/AppIntentsKit` — App Intents (Add Task / Create Note) feeding Siri/Shortcuts/widgets.
+- `Packages/AppIntentsKit` — shared pure helpers: `DeepLink` (the one `notetaker://` route table) and `TaskLineCompletion` (complete a task line outside the task list). The intents themselves live in the app target (`App/Intents`, `Shared/TaskCompletion.swift`).
 - `Packages/MCPKit` + the `notetaker-mcp` target (macOS only) — bundled read-only stdio MCP server (Claude Code/Desktop) over the vault + GRDB index, with scan fallback and locked-note redaction, + opt-in calendar snapshot tools (`calendar_agenda`, `calendar_list`; the app writes `Index/calendar-snapshot.json` only while Settings › Calendar sharing is on).
 - `Packages/RemoteServer` → the `notetaker-remote` binary (Linux, container-hosted, never shipped in the .app): read-only HTTP MCP server over a pushed replica of the vault, plus the OAuth authorization server (Google login, one allowlisted account, pre-registered client). Opt-in remote vault for claude.ai; see "Remote vault" below.
 
@@ -93,6 +93,7 @@ Automatic signing, `DEVELOPMENT_TEAM 6A2NHN89Q8`. Apple Development certs are in
 ## Known traps
 
 - **macOS beta toolbar bridge.** Under the custom macOS shell, `.toolbar` / `.navigationTitle` / `.searchable` / `.inspector` on detail panes crash or render as an opaque black strip over content. The working pattern: build the header in-content (plain VStack, opaque window background + Divider, no translucent material, no `safeAreaInset`). The main window uses `.windowStyle(.hiddenTitleBar)` on its `WindowGroup`; **never** use `.toolbar(.hidden, for: .windowToolbar)` — on this beta it hides the whole `NSTitlebarContainerView`, traffic lights included (spec `specs/calendar/01-window-chrome.md`). Don't reach for the SwiftUI modifier and hope.
+- **`App/Info.plist` is generated from `project.yml`'s `info.properties`** (tracked in git; xcodegen writes keys alphabetically). Edit both together and confirm with `xcodegen generate && git diff --exit-code App/Info.plist`.
 - **iCloud xattrs vs codesign** — see Build & verify rule 2.
 - **`Notetaker 2/3/4.xcodeproj`** are iCloud sync duplicates that got committed. Ignore them; only `Notetaker.xcodeproj` is real — and it is generated.
 - **`.trash/` is the app-managed hidden Trash.** Deleting a note moves it to `<vault>/.trash/<same path>` (`VaultKit/VaultTrash`), never `removeItem`. The folder is hidden, so it is excluded at the enumeration choke points (`VaultEnumerator`, `MetadataQueryObserver`, `VaultPath.isInsideHiddenFolder`) and from the remote replica (`ExportPolicy` returns `.hiddenPath`); never list, index or export it, and list it only through `VaultTrash.list`.
