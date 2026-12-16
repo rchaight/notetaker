@@ -9,7 +9,7 @@
     /// The iPhone Today tab (spec ux-phase3/03): the shown day's events with a now-line, overdue
     /// and due tasks as Track A's `TaskRow`, the daily note, and a collapsed look at tomorrow.
     /// Composition is the pure `TodayModel`; this view only reads the index and EventKit and
-    /// never rescans.
+    /// never scans the vault.
     struct TodayView: View {
         let service: VaultIndexService
         let extrasStore: TaskExtrasStore
@@ -94,7 +94,7 @@
             .task {
                 reload()
                 // Cold start: the database opens before the first scan ends, so last session's
-                // tasks show within half a second. Never starts or rescans the service.
+                // tasks show within half a second. Only reads the index.
                 while service.state == .starting, !Task.isCancelled {
                     try? await Task.sleep(for: .milliseconds(500))
                     if Task.isCancelled {
@@ -138,6 +138,7 @@
                             Text(shownDay, format: .dateTime.weekday(.wide).month(.wide).day())
                                 .font(DS.Typography.pageTitle)
                                 .lineLimit(2)
+                                .minimumScaleFactor(0.7)
                                 .multilineTextAlignment(.center)
                                 .accessibilityAddTraits(.isHeader)
                             Text(caption(model))
@@ -275,7 +276,7 @@
                     compactEventRow(event)
                 }
                 if tomorrow.events.count > 3 {
-                    Text("+\(tomorrow.events.count - 3) more events")
+                    Text("+\(tomorrow.events.count - 3) more")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }
@@ -338,11 +339,12 @@
             }
             details.append("Calendar: \(e.calendarTitle)")
             details.append("Status: \(e.status.rawValue)")
-            return RowButton {
+            let toggle: @MainActor () -> Void = {
                 if !expandedEventIds.insert(e.id).inserted {
                     expandedEventIds.remove(e.id)
                 }
-            } label: {
+            }
+            return RowButton(action: toggle) {
                 VStack(alignment: .leading, spacing: DS.Spacing.xs) {
                     HStack(spacing: 10) {
                         RoundedRectangle(cornerRadius: DS.Radius.marker)
@@ -380,6 +382,7 @@
             .accessibilityLabel(spoken)
             .accessibilityValue(expanded ? "Expanded. " + details.joined(separator: ". ") : "Collapsed")
             .accessibilityAddTraits(.isButton)
+            .accessibilityAction { toggle() }
             .listRowBackground(isCurrent ? DS.Colors.currentFill : nil)
         }
 
@@ -480,7 +483,8 @@
             }
             let tomorrowKey = SmartBuckets.isoDay(offsetFromToday: 1, today: now, calendar: cal)
             var tasks: [TodayTask] = []
-            for r in ordered {
+            // Undated tasks never show on Today; skip them before the per-task date work.
+            for r in ordered where r.dueDate != nil {
                 let bucket: TodayTask.Bucket
                 if isToday {
                     switch SmartBuckets.bucket(
