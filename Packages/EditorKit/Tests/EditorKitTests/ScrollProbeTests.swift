@@ -118,7 +118,9 @@
             window.contentView = NSHostingView(rootView: Host(model: model))
             window.makeKeyAndOrderFront(nil)
             await spin(0.3)
-            let view = try #require(try find(#require(window.contentView)))
+            let root = try #require(window.contentView)
+            let found = find(root)
+            let view = try #require(found)
             let scroller = try #require(view.enclosingScrollView)
             let clip = scroller.contentView
             clip.postsBoundsChangedNotifications = true
