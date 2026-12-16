@@ -360,9 +360,15 @@ struct EditorParseCache {
             /// several times per typed word) doesn't recompute them.
             private var exclusionCache: (length: Int, ranges: [NSRange])?
 
-            /// Above this size, keystroke restyles are debounced so typing
-            /// never waits on a full re-parse (50k words ≈ 150ms debug).
+            /// Above this size, a note whose parse takes longer than
+            /// `parseBudget` is restyled after a typing pause, so typing never
+            /// waits on a full re-parse. Until then the new text is only
+            /// approximately styled, which shows; so the size alone does not
+            /// decide.
             private static let debounceThresholdUTF16 = 20000
+            /// Half a 60 Hz frame. Tests set it to force either path.
+            var parseBudget: Duration = .milliseconds(8)
+            private var lastParseTime: Duration = .zero
 
             init(text: Binding<String>, theme: MarkdownTheme) {
                 self.text = text
@@ -481,8 +487,10 @@ struct EditorParseCache {
                 let cursor = cursorParagraph(textView)
                 lastCursorLine = cursor
                 let scope = livePreview ? RevealScope.at(textView.selectedRange(), in: source) : nil
+                let started = ContinuousClock.now
                 let styled = MarkdownHighlighter.parse(source)
                 let groups = SyntaxMarkers.markerGroups(in: source, styled: styled)
+                lastParseTime = ContinuousClock.now - started
                 headingInfos = HeadingFolding.headings(in: source, styled: styled)
                 let folds = HeadingFolding.foldRanges(
                     foldedKeys: foldedKeys, in: source, styled: styled
@@ -527,7 +535,9 @@ struct EditorParseCache {
                 // so the caret path must not build on it.
                 parseCache = nil
                 exclusionCache = nil
-                guard (textView.string as NSString).length > Self.debounceThresholdUTF16 else {
+                guard (textView.string as NSString).length > Self.debounceThresholdUTF16,
+                      lastParseTime > parseBudget
+                else {
                     restyleAfterEdit(textView)
                     return
                 }
@@ -1132,6 +1142,10 @@ struct EditorParseCache {
                     if let edit = MarkdownEditing.newlineContinuation(in: textView.string, selection: selection) {
                         return apply(edit)
                     }
+                case #selector(NSResponder.deleteBackward(_:)):
+                    if let edit = FenceTyping.deleteBackward(in: textView.string, selection: selection) {
+                        return apply(edit)
+                    }
                 case #selector(NSResponder.insertTab(_:)):
                     if inTable, tableMove(
                         TableEditing.nextCell(in: textView.string, selection: selection)
@@ -1608,9 +1622,13 @@ struct EditorParseCache {
             private var lastCursorLine: NSRange?
             private var pendingRestyle: Task<Void, Never>?
 
-            /// Above this size, keystroke restyles are debounced so typing
-            /// never waits on a full re-parse.
+            /// Above this size, a note whose parse takes longer than
+            /// `parseBudget` is restyled after a typing pause (see the Mac
+            /// coordinator).
             private static let debounceThresholdUTF16 = 20000
+            /// Half a 60 Hz frame.
+            var parseBudget: Duration = .milliseconds(8)
+            private var lastParseTime: Duration = .zero
 
             init(text: Binding<String>, theme: MarkdownTheme) {
                 self.text = text
@@ -1669,8 +1687,10 @@ struct EditorParseCache {
                 let cursor = cursorParagraph(textView)
                 lastCursorLine = cursor
                 let scope = livePreview ? RevealScope.at(textView.selectedRange, in: source) : nil
+                let started = ContinuousClock.now
                 let styled = MarkdownHighlighter.parse(source)
                 let groups = SyntaxMarkers.markerGroups(in: source, styled: styled)
+                lastParseTime = ContinuousClock.now - started
                 headingInfos = HeadingFolding.headings(in: source, styled: styled)
                 let folds = HeadingFolding.foldRanges(
                     foldedKeys: foldedKeys, in: source, styled: styled
@@ -1712,7 +1732,9 @@ struct EditorParseCache {
                 // The text moved: the cached parse no longer describes it,
                 // so the caret path must not build on it.
                 parseCache = nil
-                guard ((textView.text ?? "") as NSString).length > Self.debounceThresholdUTF16 else {
+                guard ((textView.text ?? "") as NSString).length > Self.debounceThresholdUTF16,
+                      lastParseTime > parseBudget
+                else {
                     restyleAfterEdit(textView)
                     return
                 }
@@ -1779,10 +1801,23 @@ struct EditorParseCache {
                 let edit: EditResult? = switch replacement {
                 case "\n" where range.length == 0:
                     MarkdownEditing.newlineContinuation(in: full, selection: range)
+                case "`" where range == textView.selectedRange && textView.markedTextRange == nil:
+                    FenceTyping.backtick(in: full, selection: range)
+                case "" where range.length == 1 && textView.selectedRange
+                    == NSRange(location: NSMaxRange(range), length: 0):
+                    FenceTyping.deleteBackward(in: full, selection: textView.selectedRange)
                 default:
                     nil
                 }
-                guard let edit else { return true }
+                guard let edit else {
+                    // New text takes the look of its line at once.
+                    if !replacement.isEmpty, textView.markedTextRange == nil {
+                        textView.typingAttributes = MarkdownHighlighter.typingAttributes(
+                            in: textView.textStorage, at: range.location, theme: theme
+                        )
+                    }
+                    return true
+                }
                 textView.textStorage.replaceCharacters(in: edit.range, with: edit.replacement)
                 textView.selectedRange = edit.selection
                 restyle(textView)

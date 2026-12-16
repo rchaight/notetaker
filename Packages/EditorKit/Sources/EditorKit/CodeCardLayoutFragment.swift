@@ -86,8 +86,9 @@ public final class CodeCardLayoutFragment: NSTextLayoutFragment {
     }
 }
 
-/// One card region per fenced code block: the content lines between the
-/// fences (which live-preview hides), plus the language for the badge.
+/// One card region per fenced code block, fences included: their rows (blank
+/// in Live Preview unless the caret is on them) are the card's top and bottom
+/// padding. Plus the language for the badge.
 public enum CodeCardRegions {
     public struct Region: Equatable, Sendable {
         public let range: NSRange
@@ -107,17 +108,19 @@ public enum CodeCardRegions {
                 lines.removeLast()
             } // trailing newline artifact
             guard lines.count > 1 else { continue }
-            let firstLength = String(lines[0]).utf16.count + 1 // + newline
-            var lastLength = 0
-            let last = String(lines[lines.count - 1])
-            if last.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("```")
-                || last.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("~~~") {
-                lastLength = last.utf16.count + (content.hasSuffix("\n") ? 1 : 0)
-            }
-            let start = item.range.location + firstLength
-            let length = item.range.length - firstLength - lastLength
-            if length > 0 {
-                found.append(Region(range: NSRange(location: start, length: length), language: language))
+            // A fence behind a list or quote marker ("- ```") shares its line
+            // with that marker: the card starts on the next one.
+            let line = ns.paragraphRange(for: NSRange(location: item.range.location, length: 0))
+            let before = ns.substring(
+                with: NSRange(location: line.location, length: item.range.location - line.location)
+            )
+            let ownLine = before.allSatisfy { $0 == " " || $0 == "\t" }
+            let skipped = ownLine ? 0 : String(lines[0]).utf16.count + 1 // + newline
+            let range = NSRange(
+                location: item.range.location + skipped, length: item.range.length - skipped
+            )
+            if range.length > 0 {
+                found.append(Region(range: range, language: language))
             }
         }
         return found
