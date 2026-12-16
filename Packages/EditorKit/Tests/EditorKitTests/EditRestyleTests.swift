@@ -68,9 +68,14 @@ private let blockFixtures: [EditFixture] = [
     // An open fence: code to the end of the note.
     EditFixture(text: "intro @me\n\n```\nfirst\nsecond\nthird\n"),
     EditFixture(text: "a\r\n\r\n- one\r\n- two **b**\r\n\r\n> q\r\n> r\r\n"),
+    // A lone dash under a text line is no heading, two dashes are: the line
+    // above depends on the one below it.
+    EditFixture(text: "- a\n  - \n- b\n\npara *one*\n- \n\nTitle\n---\n\n> quoted\n> -\n\nlast\n-\n"),
+    // Frontmatter with markdown in it, over a body that starts at once.
+    EditFixture(text: "---\ntitle: **Plan** #tag\nrelated: [[Other]]\n- [ ] x\n---\nbody **one**\n\n- [ ] two\n"),
 ]
 
-private let editFixtures: [EditFixture] = revealFixtures.map { EditFixture(text: $0) } + blockFixtures
+let editFixtures: [EditFixture] = revealFixtures.map { EditFixture(text: $0) } + blockFixtures
 
 // MARK: - Edits
 
@@ -139,6 +144,7 @@ private struct EditKind: Sendable {
         insert("pasted **one**\n- pasted two\n> pasted three\n"),
         // Beyond the spec's list: setext underline, nesting, quoting, rules.
         atLineStart("===\n"), atLineStart("    "), atLineStart("> "), atLineStart("---\n"),
+        atLineStart("-\n"), insert("-"),
         EditKind(name: "outdent") { ns, probe in
             let line = ns.paragraphRange(for: NSRange(location: probe.location, length: 0))
             return TextEdit(
@@ -323,6 +329,39 @@ struct EditRestyleEquivalenceTests {
         #expect(firstDifference(
             attributeDump(storage), attributeDump(fullyStyled(new)), in: new.text
         ) == nil)
+    }
+
+    /// Return and Tab after a list item, then the first character: the empty
+    /// bullet must not turn the item above into a heading, not even for one
+    /// keystroke, and the windows must agree with a full pass throughout.
+    @Test(arguments: [true, false])
+    func anEmptyBulletLeavesTheLineAboveAlone(_ live: Bool) {
+        let filler = String(repeating: "a plain paragraph\n\n", count: 30)
+        let storage = NSTextStorage(string: filler + "- above")
+        let tracker = StyledStorage()
+        let above = storage.length - 1
+        func state() -> StyleSnapshot {
+            snapshot(storage.string, caret: live ? NSRange(location: storage.length, length: 0) : nil)
+        }
+        tracker.restyle(storage, theme: .default, to: state(), afterEdit: false)
+        for typed in ["\n", "- ", "", "  - ", "x", ""] {
+            if typed.isEmpty { // back to the start of the line
+                let line = (storage.string as NSString).paragraphRange(
+                    for: NSRange(location: storage.length - 1, length: 0)
+                )
+                storage.replaceCharacters(in: line, with: "")
+            } else {
+                storage.replaceCharacters(in: NSRange(location: storage.length, length: 0), with: typed)
+            }
+            let new = state()
+            let windows = tracker.restyle(storage, theme: .default, to: new, afterEdit: true)
+            #expect(windows != [NSRange(location: 0, length: storage.length)])
+            #expect(firstDifference(
+                attributeDump(storage), attributeDump(fullyStyled(new)), in: new.text
+            ) == nil, "after \(typed.debugDescription)")
+            let font = storage.attribute(.font, at: above, effectiveRange: nil) as? PlatformFont
+            #expect(font == MarkdownTheme.default.baseFont, "after \(typed.debugDescription)")
+        }
     }
 
     /// Anything the snapshot cannot vouch for ends in a full pass.

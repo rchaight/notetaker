@@ -297,6 +297,41 @@ public struct MarkdownTheme: @unchecked Sendable {
         }
     }
 
+    // MARK: - Source
+
+    /// Source: weight, slant and foreground colour only, always at
+    /// `baseFontSize` in the theme's design, so a monospaced font lines up.
+    public func sourceAttributes(for kind: MarkdownElementKind) -> [NSAttributedString.Key: Any] {
+        switch kind {
+        case .heading, .strong:
+            [.font: designedFont(size: baseFontSize, bold: true)]
+        case .emphasis:
+            [.font: italicFont]
+        case .strikethrough, .blockQuote, .taskCheckbox(checked: true):
+            [.foregroundColor: secondaryColor]
+        case .link, .wikilink:
+            [.foregroundColor: accentColor]
+        case let .tag(name):
+            [.foregroundColor: Self.tagColor(name)]
+        case .mention:
+            [.foregroundColor: Self.mentionColor]
+        case let .kindToken(kind):
+            [.foregroundColor: Self.kindColor(kind)]
+        case .inlineCode, .codeBlock, .highlightMark, .listItem, .taskCheckbox, .thematicBreak, .table, .image:
+            [:]
+        }
+    }
+
+    /// Source's clickable "[ ]" / "[x]": the characters as typed, in colour.
+    public func sourceCheckboxTokenAttributes(checked: Bool) -> [NSAttributedString.Key: Any] {
+        [.foregroundColor: checked ? secondaryColor : accentColor]
+    }
+
+    /// Source's frontmatter block, fences included: plain and dimmed.
+    public var sourceFrontmatterAttributes: [NSAttributedString.Key: Any] {
+        [.font: baseFont, .foregroundColor: focusDimColor]
+    }
+
     /// The chip fragment sizes pills from these metrics so the pill hugs
     /// the glyphs evenly instead of filling the line box.
     public var tagChipFont: PlatformFont {
