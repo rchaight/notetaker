@@ -91,3 +91,24 @@ struct StyleRangeTests {
         #expect(locations == locations.sorted())
     }
 }
+
+struct MarkdownStructureTests {
+    @Test func reportsCodeLiteralsOwnersTablesAndItems() {
+        let text = "- a\n- b\n  ```sh\n  ls\n  ```\n\n| x | y |\n| --- | --- |\n| 1 | 2 |\n\n```\nlone\n```\n"
+        let s = MarkdownStructure.parse(text)
+        #expect(s.codeLiterals.count == 2)
+        #expect(s.codeLiterals[0].hasPrefix("ls"))
+        #expect(s.codeLiterals[1].hasPrefix("lone"))
+        #expect(s.codeOwners == [2, 0])
+        #expect(s.listItems == 2)
+        #expect(s.tableCells == [["x", "y", "1", "2"]])
+        #expect(s.codeRanges.count == 2)
+        #expect(s.tableRanges.count == 1)
+    }
+
+    @Test func countsTaskCheckboxes() {
+        let s = MarkdownStructure.parse("- [ ] a\n- [x] b\n- c")
+        #expect(s.listItems == 3)
+        #expect(s.checkboxes == 2)
+    }
+}
