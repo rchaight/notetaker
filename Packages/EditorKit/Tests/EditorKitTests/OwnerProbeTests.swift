@@ -138,8 +138,10 @@
                     press(key, view)
                     await spin(0.4)
                     let ns = view.string as NSString
-                    let second = ns.range(of: "testing", options: .backwards).location
-                    let first = ns.range(of: "testing").location
+                    let secondFound = ns.range(of: "testing", options: .backwards).location
+                    let firstFound = ns.range(of: "testing").location
+                    let second = secondFound == NSNotFound ? -10 : secondFound
+                    let first = firstFound == NSNotFound ? -10 : firstFound
                     let parsed = MarkdownHighlighter.parse(view.string)
                     lines.append(" \(key): first \(weight(first + 2, view)) second \(weight(second + 2, view)) text=\"\(printable(ns.substring(from: 11)))\"")
                     lines.append("    raw: \(headings(MarkdownStyler.styleRanges(in: view.string), view.string))")

@@ -8,7 +8,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-26, macos-27]
+        os: [macos-26]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
@@ -21,13 +21,32 @@ jobs:
           cd Packages/EditorKit
           swift build --build-tests > /tmp/build.log 2>&1 || ../../scripts/ci-annotate.sh /tmp/build.log build
           run() { perl -e 'alarm shift; exec @ARGV' "$2" swift test --skip-build --filter "OwnerProbeTests/$1" > /tmp/$1.log 2>&1 || ../../scripts/ci-annotate.sh /tmp/$1.log $1; grep '^PROBE' /tmp/$1.log | sed 's/^PROBE //' > /tmp/$1.txt || true; tail -c 6000 /tmp/$1.log > /tmp/$1.tail; }
+          swift package show-dependencies 2>/dev/null | grep -i -E "markdown|cmark" > /tmp/deps09.txt || true
           run variants 120
           run keys 300
           run menuDirect 300
           run menuFull 120
+          mkdir -p /tmp/v9 && mv /tmp/variants.txt /tmp/keys.txt /tmp/v9/
+          cp ../MarkdownKit/Package.resolved /tmp/resolved-08.json
+          python3 - <<'PY'
+          import json
+          old = json.load(open('Package.resolved'))
+          eight = {p['identity']: p for p in json.load(open('/tmp/resolved-08.json'))['pins']}
+          for pin in old['pins']:
+              if pin['identity'] in eight:
+                  pin['state'] = eight[pin['identity']]['state']
+          old.pop('originHash', None)
+          json.dump(old, open('Package.resolved', 'w'), indent=2)
+          PY
+          grep -A3 '"swift-markdown"' Package.resolved > /tmp/pins-08.txt
+          swift build --build-tests > /tmp/build08.log 2>&1 || ../../scripts/ci-annotate.sh /tmp/build08.log build08
+          swift package show-dependencies 2>/dev/null | grep -i -E "markdown|cmark" > /tmp/deps08.txt || true
+          run variants 120
+          run keys 300
+          mkdir -p /tmp/v8 && mv /tmp/variants.txt /tmp/keys.txt /tmp/v8/
           cd "$RUNNER_TEMP" && rm -rf out && mkdir out && cd out
           git init -q && git checkout -q -b probe/owner-results-${{ matrix.os }}
-          cp /tmp/*.txt /tmp/*.tail . 2>/dev/null || true
+          cp -R /tmp/*.txt /tmp/*.tail /tmp/v9 /tmp/v8 . 2>/dev/null || true; tail -c 4000 /tmp/build08.log > build08.tail 2>/dev/null || true
           tail -c 6000 /tmp/build.log > build.tail
           git add . && git -c user.name=ci -c user.email=ci@example.invalid commit -qm "probe results [skip ci]"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" probe/owner-results-${{ matrix.os }}
