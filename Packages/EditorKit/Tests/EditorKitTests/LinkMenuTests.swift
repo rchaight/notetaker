@@ -74,7 +74,10 @@
             ] {
                 let event = try click(type, on: "Focus time — 2026", in: textView, window: window, modifiers: modifiers)
                 let menu = coordinator.linkContextMenu(for: event, in: textView)
-                let landed = textView.characterIndexForInsertion(at: textView.convert(event.locationInWindow, from: nil))
+                let landed = textView.characterIndexForInsertion(at: textView.convert(
+                    event.locationInWindow,
+                    from: nil
+                ))
                 #expect(
                     menu?.items.first?.title == "Open “Focus time — 2026-12-15 07.00.brief”",
                     "\(type) landed on \(landed) of \((text as NSString).length)"
