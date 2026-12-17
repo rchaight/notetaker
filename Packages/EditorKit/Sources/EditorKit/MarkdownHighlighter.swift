@@ -52,8 +52,16 @@ public struct RevealScope: Equatable, Sendable {
     }
 
     /// Whether this scope reveals `marker`, given the group that owns it.
+    ///
+    /// A fenced code block's two fences reveal together, for a caret
+    /// anywhere from the opening fence to the closing one: a fence that
+    /// vanished the moment Return left its line read as deleted (owner
+    /// report). Hidden fences keep their row, so this changes colour only.
     public func reveals(_ marker: NSRange, of group: SyntaxMarkers.MarkerGroup) -> Bool {
-        group.isBlockLevel ? revealsBlock(marker) : revealsSpan(group.span)
+        if case .codeBlock = group.kind {
+            return revealsBlock(group.markers.reduce(group.span) { NSUnionRange($0, $1) })
+        }
+        return group.isBlockLevel ? revealsBlock(marker) : revealsSpan(group.span)
     }
 
     /// The spans of `groups` whose markers this scope reveals — the shape

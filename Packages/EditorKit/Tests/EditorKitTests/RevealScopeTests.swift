@@ -158,6 +158,45 @@ struct NarrowRevealTests {
     }
 }
 
+// MARK: - Code fences reveal as a pair
+
+@MainActor
+struct FenceRevealTests {
+    private let text = "before\n\n```swift\nlet a = 1\nlet b = 2\n```\n\nafter\n"
+
+    private func shows(_ storage: NSTextStorage, at offset: Int) -> Bool {
+        let color = storage.attribute(.foregroundColor, at: offset, effectiveRange: nil) as? PlatformColor
+        return color != PlatformColor.clear
+    }
+
+    /// Return on the opening fence must not make it vanish: both fences
+    /// stay visible while the caret is anywhere in the block.
+    @Test func bothFencesShowWhileTheCaretIsInTheBlock() {
+        let ns = text as NSString
+        let opener = ns.range(of: "```swift").location
+        let closer = ns.range(of: "```", options: .backwards).location
+        let inside = [
+            NSRange(location: opener, length: 0), NSRange(location: opener + 8, length: 0),
+            caretInside("let b", of: text), NSRange(location: closer, length: 0),
+            NSRange(location: closer + 3, length: 0),
+        ]
+        for caret in inside {
+            let storage = highlighted(text, selection: caret)
+            #expect(shows(storage, at: opener), "opener, caret \(caret.location)")
+            #expect(shows(storage, at: closer), "closer, caret \(caret.location)")
+        }
+        let outside = [
+            caretInside("before", of: text), NSRange(location: opener - 1, length: 0),
+            NSRange(location: closer + 4, length: 0), caretInside("after", of: text),
+        ]
+        for caret in outside {
+            let storage = highlighted(text, selection: caret)
+            #expect(!shows(storage, at: opener), "opener, caret \(caret.location)")
+            #expect(!shows(storage, at: closer), "closer, caret \(caret.location)")
+        }
+    }
+}
+
 // MARK: - Equivalence invariant
 
 /// Every construct the highlighter treats specially: headings, inline
