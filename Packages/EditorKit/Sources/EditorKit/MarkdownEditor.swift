@@ -350,6 +350,7 @@ struct EditorParseCache {
             private var lastPublishedContext: SelectionContext?
             private var imageClickMonitor: Any?
             private var wikilinkClickMonitor: Any?
+            private var linkMenuMonitor: Any?
             private var lastCursorLine: NSRange?
             private var pendingRestyle: Task<Void, Never>?
             /// What the text view's proofing flags were last set to — the
@@ -1039,6 +1040,7 @@ struct EditorParseCache {
             func installClickMonitors(for textView: NSTextView) {
                 installImageClickMonitorIfNeeded(for: textView)
                 installWikilinkClickMonitorIfNeeded(for: textView)
+                installLinkMenuMonitorIfNeeded(for: textView)
             }
 
             func removeClickMonitors() {
@@ -1049,6 +1051,10 @@ struct EditorParseCache {
                 if let monitor = wikilinkClickMonitor {
                     NSEvent.removeMonitor(monitor)
                     wikilinkClickMonitor = nil
+                }
+                if let monitor = linkMenuMonitor {
+                    NSEvent.removeMonitor(monitor)
+                    linkMenuMonitor = nil
                 }
             }
 
@@ -1088,6 +1094,42 @@ struct EditorParseCache {
                     onOpenWikilink(link)
                     return nil
                 }
+            }
+
+            /// Right-click or Control-click on a link shows the link menu from
+            /// here, before AppKit dispatches the event. `MarkdownTextView`'s
+            /// `menu(for:)` adds the same items when AppKit asks it, and does on
+            /// the CI Mac (macOS 26), but on the owner's Mac the item never
+            /// appeared (two builds, two different AppKit hooks), while the
+            /// ⌘-click monitor works there. Off a link the event passes through
+            /// untouched and AppKit shows its standard menu.
+            private func installLinkMenuMonitorIfNeeded(for textView: NSTextView) {
+                guard linkMenuMonitor == nil else { return }
+                linkMenuMonitor = NSEvent.addLocalMonitorForEvents(
+                    matching: [.rightMouseDown, .leftMouseDown]
+                ) { [weak self, weak textView] event in
+                    guard let self, let textView,
+                          let menu = linkContextMenu(for: event, in: textView)
+                    else { return event }
+                    NSMenu.popUpContextMenu(menu, with: event, for: textView)
+                    return nil
+                }
+            }
+
+            /// The menu a right-click or Control-click gets when it lands on
+            /// a link in `textView`: the link items above the standard menu.
+            /// Nil for any other event, place or window.
+            func linkContextMenu(for event: NSEvent, in textView: NSTextView) -> NSMenu? {
+                let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+                let menuClick = event.type == .rightMouseDown
+                    || (event.type == .leftMouseDown && modifiers.contains(.control)
+                        && !modifiers.contains(.command))
+                guard menuClick, let window = textView.window, event.window === window else { return nil }
+                let point = textView.convert(event.locationInWindow, from: nil)
+                guard textView.visibleRect.contains(point),
+                      !linkMenuItems(at: textView.characterIndexForInsertion(at: point), in: textView).isEmpty
+                else { return nil }
+                return textView.menu(for: event)
             }
 
             private func wikilink(at event: NSEvent, in textView: NSTextView) -> Wikilink? {
