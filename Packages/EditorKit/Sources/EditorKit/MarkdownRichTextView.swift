@@ -78,6 +78,119 @@ import UniformTypeIdentifiers
             }
         }
 
+        /// Typing, and every edit command that goes through here. New text
+        /// takes the look of its line at once (the restyle may come later),
+        /// and a typed code fence brings its closing line along.
+        override public func insertText(_ string: Any, replacementRange: NSRange) {
+            let coordinator = delegate as? MarkdownEditor.Coordinator
+            let target = replacementRange.location == NSNotFound ? selectedRange() : replacementRange
+            if let storage = textStorage, let coordinator {
+                typingAttributes = MarkdownHighlighter.typingAttributes(
+                    in: storage, at: target.location, theme: coordinator.theme
+                )
+            }
+            if coordinator != nil, string as? String == "`", target == selectedRange(), !hasMarkedText(),
+               let edit = FenceTyping.backtick(in: self.string, selection: target) {
+                scrollingNoFurtherThanTheCaret {
+                    super.insertText(edit.replacement, replacementRange: edit.range)
+                    setSelectedRange(edit.selection)
+                }
+                return
+            }
+            // An edit away from the caret (a ticked checkbox, a re-aligned
+            // table) is no reason to scroll to it.
+            guard target == selectedRange() else {
+                super.insertText(string, replacementRange: replacementRange)
+                return
+            }
+            scrollingNoFurtherThanTheCaret {
+                super.insertText(string, replacementRange: replacementRange)
+            }
+        }
+
+        // MARK: - Holding the page still
+
+        /// How far `keepingCaretInPlace` moved the page during one insertion.
+        private var placeShift: CGFloat = 0
+
+        /// The caret's line in view coordinates.
+        func caretRect() -> NSRect? {
+            guard let layout = textLayoutManager, let content = layout.textContentManager,
+                  let location = content.location(
+                      content.documentRange.location, offsetBy: selectedRange().location
+                  )
+            else { return nil }
+            var rect: NSRect?
+            layout.enumerateTextSegments(
+                in: NSTextRange(location: location), type: .standard, options: [.rangeNotRequired]
+            ) { _, frame, _, _ in
+                rect = frame
+                return false
+            }
+            let origin = textContainerOrigin
+            return rect?.offsetBy(dx: origin.x, dy: origin.y)
+        }
+
+        /// The caret's rect when its line is in view.
+        private func visibleCaretRect(in clip: NSClipView) -> NSRect? {
+            guard let caret = caretRect(), caret.maxY > clip.bounds.minY, caret.minY < clip.bounds.maxY
+            else { return nil }
+            return caret
+        }
+
+        private func scrollPage(_ clip: NSClipView, to y: CGFloat) {
+            let wanted = NSRect(origin: NSPoint(x: clip.bounds.origin.x, y: y), size: clip.bounds.size)
+            let target = clip.constrainBoundsRect(wanted).origin
+            guard abs(target.y - clip.bounds.origin.y) >= 0.5 else { return }
+            clip.scroll(to: target)
+            enclosingScrollView?.reflectScrolledClipView(clip)
+        }
+
+        /// Runs an insertion and shows the caret with the smallest scroll
+        /// that does. AppKit centres a caret that leaves the visible area, so
+        /// Return on the last visible line threw the page up half a screen.
+        /// A caret that was out of view before keeps AppKit's scroll.
+        private func scrollingNoFurtherThanTheCaret(_ insert: () -> Void) {
+            guard let clip = enclosingScrollView?.contentView, visibleCaretRect(in: clip) != nil else {
+                insert()
+                return
+            }
+            let before = clip.bounds.origin.y
+            // A completion inserts from within an insertion.
+            let outerShift = placeShift
+            placeShift = 0
+            insert()
+            let shift = placeShift
+            placeShift += outerShift
+            guard let caret = caretRect() else { return }
+            let margin = textContainerInset.height
+            let insets = clip.contentInsets
+            var y = before + shift
+            y = max(y, caret.maxY + margin - (clip.bounds.height - insets.bottom))
+            y = min(y, caret.minY - margin - insets.top)
+            scrollPage(clip, to: y)
+        }
+
+        /// Runs a restyle and puts the caret's line back where it was on
+        /// screen. Restyling many lines makes TextKit estimate the heights
+        /// above the visible area afresh, which moved the page by hundreds of
+        /// points. Nothing to hold when the caret is out of view.
+        func keepingCaretInPlace(_ restyle: () -> Void) {
+            guard let clip = enclosingScrollView?.contentView, let before = visibleCaretRect(in: clip) else {
+                restyle()
+                return
+            }
+            let origin = clip.bounds.origin.y
+            restyle()
+            textLayoutManager?.textViewportLayoutController.layoutViewport()
+            guard let after = caretRect() else { return }
+            let y = origin + after.minY - before.minY
+            // A point or two is the line's own new font, not the page moving.
+            guard abs(y - origin) >= 4 else { return }
+            placeShift += y - origin
+            scrollPage(clip, to: y)
+        }
+
         private func applyColumnInset() {
             let width = Self.horizontalInset(viewWidth: frame.width, maxTextWidth: maxTextWidth)
             // Setting the inset can resize the view, which lands back here:
@@ -395,7 +508,7 @@ import UniformTypeIdentifiers
         /// automatically (the command-apply path elsewhere in this file
         /// has the same shape) — the manual `textViewDidChange` call is
         /// what re-styles and syncs the text binding.
-        private func insertMarkdown(_ markdown: String, replacing range: NSRange) {
+        func insertMarkdown(_ markdown: String, replacing range: NSRange) {
             guard NSMaxRange(range) <= textStorage.length else { return }
             let previous = textStorage.attributedSubstring(from: range).string
             let insertedLength = (markdown as NSString).length

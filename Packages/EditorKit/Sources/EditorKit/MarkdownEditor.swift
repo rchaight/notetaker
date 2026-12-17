@@ -350,6 +350,7 @@ struct EditorParseCache {
             private var lastPublishedContext: SelectionContext?
             private var imageClickMonitor: Any?
             private var wikilinkClickMonitor: Any?
+            private var linkMenuMonitor: Any?
             private var lastCursorLine: NSRange?
             private var pendingRestyle: Task<Void, Never>?
             /// What the text view's proofing flags were last set to — the
@@ -360,9 +361,15 @@ struct EditorParseCache {
             /// several times per typed word) doesn't recompute them.
             private var exclusionCache: (length: Int, ranges: [NSRange])?
 
-            /// Above this size, keystroke restyles are debounced so typing
-            /// never waits on a full re-parse (50k words ≈ 150ms debug).
+            /// Above this size, a note whose parse takes longer than
+            /// `parseBudget` is restyled after a typing pause, so typing never
+            /// waits on a full re-parse. Until then the new text is only
+            /// approximately styled, which shows; so the size alone does not
+            /// decide.
             private static let debounceThresholdUTF16 = 20000
+            /// One 60 Hz frame. Tests set it to force either path.
+            var parseBudget: Duration = .milliseconds(16)
+            private var lastParseTime: Duration = .zero
 
             init(text: Binding<String>, theme: MarkdownTheme) {
                 self.text = text
@@ -471,7 +478,15 @@ struct EditorParseCache {
             /// After a text edit: the same result, written only where the
             /// edit can have changed something.
             func restyleAfterEdit(_ textView: NSTextView) {
-                restyle(textView, afterEdit: true)
+                holdingThePage(textView) { restyle(textView, afterEdit: true) }
+            }
+
+            private func holdingThePage(_ textView: NSTextView, _ restyle: () -> Void) {
+                if let textView = textView as? MarkdownTextView {
+                    textView.keepingCaretInPlace(restyle)
+                } else {
+                    restyle()
+                }
             }
 
             private func restyle(_ textView: NSTextView, afterEdit: Bool) {
@@ -481,8 +496,10 @@ struct EditorParseCache {
                 let cursor = cursorParagraph(textView)
                 lastCursorLine = cursor
                 let scope = livePreview ? RevealScope.at(textView.selectedRange(), in: source) : nil
+                let started = ContinuousClock.now
                 let styled = MarkdownHighlighter.parse(source)
                 let groups = SyntaxMarkers.markerGroups(in: source, styled: styled)
+                lastParseTime = ContinuousClock.now - started
                 headingInfos = HeadingFolding.headings(in: source, styled: styled)
                 let folds = HeadingFolding.foldRanges(
                     foldedKeys: foldedKeys, in: source, styled: styled
@@ -527,7 +544,9 @@ struct EditorParseCache {
                 // so the caret path must not build on it.
                 parseCache = nil
                 exclusionCache = nil
-                guard (textView.string as NSString).length > Self.debounceThresholdUTF16 else {
+                guard (textView.string as NSString).length > Self.debounceThresholdUTF16,
+                      lastParseTime > parseBudget
+                else {
                     restyleAfterEdit(textView)
                     return
                 }
@@ -785,7 +804,7 @@ struct EditorParseCache {
                     if cursor != lastCursorLine {
                         // The dim region moved with the paragraph: whole-
                         // document pass.
-                        restyle(textView)
+                        holdingThePage(textView) { restyle(textView) }
                     } else {
                         // Same paragraph, so the dim region is unchanged —
                         // exactly updateReveal's precondition — and the
@@ -1021,6 +1040,7 @@ struct EditorParseCache {
             func installClickMonitors(for textView: NSTextView) {
                 installImageClickMonitorIfNeeded(for: textView)
                 installWikilinkClickMonitorIfNeeded(for: textView)
+                installLinkMenuMonitorIfNeeded(for: textView)
             }
 
             func removeClickMonitors() {
@@ -1031,6 +1051,10 @@ struct EditorParseCache {
                 if let monitor = wikilinkClickMonitor {
                     NSEvent.removeMonitor(monitor)
                     wikilinkClickMonitor = nil
+                }
+                if let monitor = linkMenuMonitor {
+                    NSEvent.removeMonitor(monitor)
+                    linkMenuMonitor = nil
                 }
             }
 
@@ -1070,6 +1094,42 @@ struct EditorParseCache {
                     onOpenWikilink(link)
                     return nil
                 }
+            }
+
+            /// Right-click or Control-click on a link shows the link menu from
+            /// here, before AppKit dispatches the event. `MarkdownTextView`'s
+            /// `menu(for:)` adds the same items when AppKit asks it, and does on
+            /// the CI Mac (macOS 26), but on the owner's Mac the item never
+            /// appeared (two builds, two different AppKit hooks), while the
+            /// ⌘-click monitor works there. Off a link the event passes through
+            /// untouched and AppKit shows its standard menu.
+            private func installLinkMenuMonitorIfNeeded(for textView: NSTextView) {
+                guard linkMenuMonitor == nil else { return }
+                linkMenuMonitor = NSEvent.addLocalMonitorForEvents(
+                    matching: [.rightMouseDown, .leftMouseDown]
+                ) { [weak self, weak textView] event in
+                    guard let self, let textView,
+                          let menu = linkContextMenu(for: event, in: textView)
+                    else { return event }
+                    NSMenu.popUpContextMenu(menu, with: event, for: textView)
+                    return nil
+                }
+            }
+
+            /// The menu a right-click or Control-click gets when it lands on
+            /// a link in `textView`: the link items above the standard menu.
+            /// Nil for any other event, place or window.
+            func linkContextMenu(for event: NSEvent, in textView: NSTextView) -> NSMenu? {
+                let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+                let menuClick = event.type == .rightMouseDown
+                    || (event.type == .leftMouseDown && modifiers.contains(.control)
+                        && !modifiers.contains(.command))
+                guard menuClick, let window = textView.window, event.window === window else { return nil }
+                let point = textView.convert(event.locationInWindow, from: nil)
+                guard textView.visibleRect.contains(point),
+                      !linkMenuItems(at: textView.characterIndexForInsertion(at: point), in: textView).isEmpty
+                else { return nil }
+                return textView.menu(for: event)
             }
 
             private func wikilink(at event: NSEvent, in textView: NSTextView) -> Wikilink? {
@@ -1130,6 +1190,10 @@ struct EditorParseCache {
                         return apply(edit)
                     }
                     if let edit = MarkdownEditing.newlineContinuation(in: textView.string, selection: selection) {
+                        return apply(edit)
+                    }
+                case #selector(NSResponder.deleteBackward(_:)):
+                    if let edit = FenceTyping.deleteBackward(in: textView.string, selection: selection) {
                         return apply(edit)
                     }
                 case #selector(NSResponder.insertTab(_:)):
@@ -1608,9 +1672,13 @@ struct EditorParseCache {
             private var lastCursorLine: NSRange?
             private var pendingRestyle: Task<Void, Never>?
 
-            /// Above this size, keystroke restyles are debounced so typing
-            /// never waits on a full re-parse.
+            /// Above this size, a note whose parse takes longer than
+            /// `parseBudget` is restyled after a typing pause (see the Mac
+            /// coordinator).
             private static let debounceThresholdUTF16 = 20000
+            /// One 60 Hz frame.
+            var parseBudget: Duration = .milliseconds(16)
+            private var lastParseTime: Duration = .zero
 
             init(text: Binding<String>, theme: MarkdownTheme) {
                 self.text = text
@@ -1669,8 +1737,10 @@ struct EditorParseCache {
                 let cursor = cursorParagraph(textView)
                 lastCursorLine = cursor
                 let scope = livePreview ? RevealScope.at(textView.selectedRange, in: source) : nil
+                let started = ContinuousClock.now
                 let styled = MarkdownHighlighter.parse(source)
                 let groups = SyntaxMarkers.markerGroups(in: source, styled: styled)
+                lastParseTime = ContinuousClock.now - started
                 headingInfos = HeadingFolding.headings(in: source, styled: styled)
                 let folds = HeadingFolding.foldRanges(
                     foldedKeys: foldedKeys, in: source, styled: styled
@@ -1712,7 +1782,9 @@ struct EditorParseCache {
                 // The text moved: the cached parse no longer describes it,
                 // so the caret path must not build on it.
                 parseCache = nil
-                guard ((textView.text ?? "") as NSString).length > Self.debounceThresholdUTF16 else {
+                guard ((textView.text ?? "") as NSString).length > Self.debounceThresholdUTF16,
+                      lastParseTime > parseBudget
+                else {
                     restyleAfterEdit(textView)
                     return
                 }
@@ -1766,6 +1838,22 @@ struct EditorParseCache {
                 return outcome
             }
 
+            /// A typed backtick or Backspace that concerns a code fence.
+            private func fenceEdit(
+                in text: String, replacing range: NSRange, with replacement: String, view: UITextView
+            ) -> EditResult? {
+                guard view.markedTextRange == nil else { return nil }
+                let selection = view.selectedRange
+                if replacement == "`", range == selection {
+                    return FenceTyping.backtick(in: text, selection: selection)
+                }
+                if replacement.isEmpty, range.length == 1,
+                   selection == NSRange(location: NSMaxRange(range), length: 0) {
+                    return FenceTyping.deleteBackward(in: text, selection: selection)
+                }
+                return nil
+            }
+
             public func textView(
                 _ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText replacement: String
             ) -> Bool {
@@ -1776,13 +1864,29 @@ struct EditorParseCache {
                     }
                 }
                 let full = textView.text ?? ""
+                // Through the view's own undo: the typed backticks before it
+                // are in UIKit's, which would otherwise undo them alone.
+                if let view = textView as? MarkdownUITextView,
+                   let edit = fenceEdit(in: full, replacing: range, with: replacement, view: view) {
+                    view.insertMarkdown(edit.replacement, replacing: edit.range)
+                    view.selectedRange = edit.selection
+                    return false
+                }
                 let edit: EditResult? = switch replacement {
                 case "\n" where range.length == 0:
                     MarkdownEditing.newlineContinuation(in: full, selection: range)
                 default:
                     nil
                 }
-                guard let edit else { return true }
+                guard let edit else {
+                    // New text takes the look of its line at once.
+                    if !replacement.isEmpty, textView.markedTextRange == nil {
+                        textView.typingAttributes = MarkdownHighlighter.typingAttributes(
+                            in: textView.textStorage, at: range.location, theme: theme
+                        )
+                    }
+                    return true
+                }
                 textView.textStorage.replaceCharacters(in: edit.range, with: edit.replacement)
                 textView.selectedRange = edit.selection
                 restyle(textView)

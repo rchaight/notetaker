@@ -275,6 +275,7 @@ import Testing
             let text = String(repeating: paragraph, count: 400)
             #expect((text as NSString).length > 20000)
             let (textView, coordinator) = editor(text, live: true)
+            coordinator.parseBudget = .zero // always wait, however fast the parse
             let storage = try #require(textView.textStorage)
             let caret = (text as NSString).length / 2
             textView.setSelectedRange(NSRange(location: caret, length: 0))

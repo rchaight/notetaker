@@ -52,8 +52,16 @@ public struct RevealScope: Equatable, Sendable {
     }
 
     /// Whether this scope reveals `marker`, given the group that owns it.
+    ///
+    /// A fenced code block's two fences reveal together, for a caret
+    /// anywhere from the opening fence to the closing one: a fence that
+    /// vanished the moment Return left its line read as deleted (owner
+    /// report). Hidden fences keep their row, so this changes colour only.
     public func reveals(_ marker: NSRange, of group: SyntaxMarkers.MarkerGroup) -> Bool {
-        group.isBlockLevel ? revealsBlock(marker) : revealsSpan(group.span)
+        if case .codeBlock = group.kind {
+            return revealsBlock(group.markers.reduce(group.span) { NSUnionRange($0, $1) })
+        }
+        return group.isBlockLevel ? revealsBlock(marker) : revealsSpan(group.span)
     }
 
     /// The spans of `groups` whose markers this scope reveals — the shape
@@ -441,8 +449,15 @@ public enum MarkdownHighlighter {
                 write([.foregroundColor: PlatformColor.clear], item.range)
             }
             for group in groups {
+                // A fence keeps its row: collapsing it moved the code below
+                // by a line whenever the caret came or went.
+                let hidden: [NSAttributedString.Key: Any] = if case .codeBlock = group.kind {
+                    [.foregroundColor: PlatformColor.clear]
+                } else {
+                    theme.hiddenMarkerAttributes
+                }
                 for marker in group.markers where !reveal.reveals(marker, of: group) {
-                    write(theme.hiddenMarkerAttributes, marker)
+                    write(hidden, marker)
                 }
             }
             // The two stable blocks go LAST so nothing inside them can be
@@ -486,6 +501,32 @@ public enum MarkdownHighlighter {
         for line in ListIndentLayout.lines(in: text, styled: styled, within: window) {
             write([.paragraphStyle: metrics.paragraphStyle(for: line)], line.paragraph)
         }
+    }
+
+    /// What text typed at `location` should look like until its restyle runs:
+    /// the font, colour and paragraph style of the line it lands on. A plain
+    /// text view otherwise types in its own default font, whose other line
+    /// height moved everything below for a moment.
+    static func typingAttributes(
+        in storage: NSTextStorage, at location: Int, theme: MarkdownTheme
+    ) -> [NSAttributedString.Key: Any] {
+        var result = theme.baseAttributes
+        guard location >= 0, location <= storage.length else { return result }
+        let line = storage.mutableString.paragraphRange(for: NSRange(location: location, length: 0))
+        guard line.length > 0 else { return result }
+        let source = storage.attributes(
+            at: location > line.location ? location - 1 : location, effectiveRange: nil
+        )
+        if let style = source[.paragraphStyle] {
+            result[.paragraphStyle] = style
+        }
+        // Next to hidden syntax the base look stands.
+        guard let font = source[.font] as? PlatformFont, font.pointSize >= 1,
+              let color = source[.foregroundColor] as? PlatformColor, color != PlatformColor.clear
+        else { return result }
+        result[.font] = font
+        result[.foregroundColor] = color
+        return result
     }
 
     /// Custom scheme the editor intercepts to flip a checkbox token. The

@@ -433,12 +433,13 @@ struct CodeCardRegionTests {
         CodeCardRegions.regions(in: text, styled: MarkdownStyler.styleRanges(in: text))
     }
 
-    @Test func fencedBlockYieldsContentBetweenFences() {
+    /// The fences' rows belong to the card: they are its padding.
+    @Test func fencedBlockIsOneCardWithItsFences() {
         let text = "before\n```swift\nlet x = 1\nlet y = 2\n```\nafter\n"
         let found = regions(text)
         #expect(found.count == 1)
         let content = (text as NSString).substring(with: found[0].range)
-        #expect(content == "let x = 1\nlet y = 2\n")
+        #expect(content.trimmingCharacters(in: .newlines) == "```swift\nlet x = 1\nlet y = 2\n```")
         #expect(found[0].language == "swift")
     }
 
@@ -446,7 +447,8 @@ struct CodeCardRegionTests {
         let text = "~~~\ncode\n~~~\n"
         let found = regions(text)
         #expect(found.count == 1)
-        #expect((text as NSString).substring(with: found[0].range) == "code\n")
+        let content = (text as NSString).substring(with: found[0].range)
+        #expect(content.trimmingCharacters(in: .newlines) == "~~~\ncode\n~~~")
         #expect(found[0].language == nil)
     }
 
@@ -454,7 +456,16 @@ struct CodeCardRegionTests {
         let text = "```py\nx = 1\n"
         let found = regions(text)
         #expect(found.count == 1)
-        #expect((text as NSString).substring(with: found[0].range).hasPrefix("x = 1"))
+        #expect((text as NSString).substring(with: found[0].range).hasPrefix("```py\nx = 1"))
+    }
+
+    /// A fence behind a list marker shares its line with the bullet, which
+    /// keeps its glyph: the card starts below.
+    @Test func aFenceBehindAListMarkerStaysOutOfTheCard() {
+        let text = "- ```sh\n  ls\n  ```\n"
+        let found = regions(text)
+        #expect(found.count == 1)
+        #expect((text as NSString).substring(with: found[0].range).hasPrefix("  ls"))
     }
 
     @Test func indentedCodeBlockHasNoCard() {
