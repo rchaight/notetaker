@@ -91,6 +91,66 @@
             text.replacingOccurrences(of: "\t", with: "\\t").replacingOccurrences(of: "\n", with: "\\n")
         }
 
+        private func headings(_ ranges: [StyledRange], _ text: String) -> String {
+            let ns = text as NSString
+            return ranges.filter { if case .heading = $0.kind { true } else { false } }.map { item in
+                let safe = NSMaxRange(item.range) <= ns.length
+                    ? printable(ns.substring(with: item.range)) : "OUT OF RANGE"
+                return "\(item.kind)@\(item.range.location)+\(item.range.length)\"\(safe)\""
+            }.joined(separator: ", ")
+        }
+
+        @Test func variants() {
+            let texts = [
+                "- testing\n  - testing\n    - ",
+                "- testing\n  - testing\n    -",
+                "- testing\n  - testing\n    - \n",
+                "- testing\n\t- testing\n\t\t- ",
+                "- testing\n    - testing\n        - ",
+                "* testing\n  * testing\n    * ",
+                "1. testing\n   - testing\n     - ",
+                "- [ ] testing\n  - [ ] testing\n    - ",
+                "testing\n- testing\n  - ",
+                "# Note\n\n- testing\n  - testing\n    - \n",
+                "- testing\n  - testing\n    - \n- next\n",
+                "- a\n  - b\n    - c\n      - ",
+            ]
+            for text in texts {
+                let raw = MarkdownStyler.styleRanges(in: text)
+                let kept = MarkdownHighlighter.parse(text)
+                print("PROBE \"\(printable(text))\"")
+                print("PROBE    raw: \(headings(raw, text))")
+                print("PROBE    kept: \(headings(kept, text))")
+            }
+        }
+
+        @Test func keys() async throws {
+            let model = Model()
+            let (_, view) = try await makeWindow(model)
+            var lines: [String] = []
+            for live in [false, true] {
+                model.live = live
+                model.text = "# Meeting\n\n"
+                await spin(0.3)
+                view.setSelectedRange(NSRange(location: (view.string as NSString).length, length: 0))
+                lines.append("== \(live ? "live" : "source")")
+                for key in ["- ", "testing", "RET", "TAB", "testing", "RET", "TAB", "x", "BACK"] {
+                    press(key, view)
+                    await spin(0.4)
+                    let ns = view.string as NSString
+                    let second = ns.range(of: "testing", options: .backwards).location
+                    let first = ns.range(of: "testing").location
+                    let parsed = MarkdownHighlighter.parse(view.string)
+                    lines.append(" \(key): first \(weight(first + 2, view)) second \(weight(second + 2, view)) text=\"\(printable(ns.substring(from: 11)))\"")
+                    lines.append("    raw: \(headings(MarkdownStyler.styleRanges(in: view.string), view.string))")
+                    lines.append("    kept: \(headings(parsed, view.string))")
+                }
+            }
+            for line in lines {
+                print("PROBE \(line)")
+            }
+        }
+
         @Test func bold() async throws {
             let model = Model()
             let (_, view) = try await makeWindow(model)
