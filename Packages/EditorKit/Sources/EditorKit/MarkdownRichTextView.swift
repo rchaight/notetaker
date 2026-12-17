@@ -43,6 +43,35 @@ import UniformTypeIdentifiers
             return max(16, ((viewWidth - maxTextWidth) / 2).rounded(.down))
         }
 
+        #if DEBUG
+            /// Debug builds: ⌃⌥⌘D copies this report to the pasteboard, for
+            /// reports that reproduce only on the owner's Mac. Set by
+            /// `MarkdownEditor`.
+            var diagnose: (() -> String)?
+            /// How often AppKit delivered each step of a right-click here.
+            nonisolated(unsafe) static var rightMouseDownCalls = 0
+            nonisolated(unsafe) static var menuForEventCalls = 0
+            nonisolated(unsafe) static var linkMonitorRightClicks = 0
+            nonisolated(unsafe) static var linkMenusShown = 0
+
+            override public func rightMouseDown(with event: NSEvent) {
+                Self.rightMouseDownCalls += 1
+                super.rightMouseDown(with: event)
+            }
+
+            override public func performKeyEquivalent(with event: NSEvent) -> Bool {
+                let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+                if modifiers == [.control, .option, .command], event.keyCode == 2,
+                   window?.firstResponder === self, let diagnose {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(diagnose(), forType: .string)
+                    NSSound.beep()
+                    return true
+                }
+                return super.performKeyEquivalent(with: event)
+            }
+        #endif
+
         /// The items a right-click at a character index puts above the
         /// standard context menu (the editor's Open Link / Open “Note”).
         /// Set by `MarkdownEditor`; nil or an empty result = standard menu.
@@ -54,6 +83,9 @@ import UniformTypeIdentifiers
         /// menu is copied before items go in: AppKit may hand back a shared
         /// menu, and items must not pile up across right-clicks.
         override public func menu(for event: NSEvent) -> NSMenu? {
+            #if DEBUG
+                Self.menuForEventCalls += 1
+            #endif
             let standard = super.menu(for: event)
             let point = convert(event.locationInWindow, from: nil)
             guard let linkMenuItems, bounds.contains(point) else { return standard }

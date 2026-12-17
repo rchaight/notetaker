@@ -176,6 +176,12 @@ struct EditorParseCache {
             textView.linkMenuItems = { [weak coordinator = context.coordinator] index, view in
                 coordinator?.linkMenuItems(at: index, in: view) ?? []
             }
+            #if DEBUG
+                textView.diagnose = { [weak coordinator = context.coordinator, weak textView] in
+                    guard let coordinator, let textView else { return "" }
+                    return coordinator.diagnostics(for: textView)
+                }
+            #endif
             textView.allowsUndo = true
             textView.isRichText = false
             textView.usesFindBar = true
@@ -1108,13 +1114,91 @@ struct EditorParseCache {
                 linkMenuMonitor = NSEvent.addLocalMonitorForEvents(
                     matching: [.rightMouseDown, .leftMouseDown]
                 ) { [weak self, weak textView] event in
+                    #if DEBUG
+                        if event.type == .rightMouseDown, event.window === textView?.window {
+                            MarkdownTextView.linkMonitorRightClicks += 1
+                        }
+                    #endif
                     guard let self, let textView,
                           let menu = linkContextMenu(for: event, in: textView)
                     else { return event }
+                    #if DEBUG
+                        MarkdownTextView.linkMenusShown += 1
+                    #endif
                     NSMenu.popUpContextMenu(menu, with: event, for: textView)
                     return nil
                 }
             }
+
+            #if DEBUG
+                /// The ⌃⌥⌘D report: the caret's line and the three above it,
+                /// character by character, with their fonts, what the parse
+                /// and the filter make of them, and how far right-clicks got.
+                func diagnostics(for textView: NSTextView) -> String {
+                    let ns = textView.string as NSString
+                    let caret = min(textView.selectedRange().location, ns.length)
+                    var lines: [NSRange] = []
+                    var location = caret
+                    for _ in 0 ..< 4 {
+                        let line = ns.paragraphRange(for: NSRange(location: location, length: 0))
+                        lines.insert(line, at: 0)
+                        guard line.location > 0 else { break }
+                        location = line.location - 1
+                    }
+                    let span = NSUnionRange(lines[0], lines[lines.count - 1])
+                    let build = Bundle.main.executableURL
+                        .flatMap {
+                            try? FileManager.default.attributesOfItem(atPath: $0.path)[.modificationDate] as? Date
+                        }
+                        .map { $0.formatted(date: .abbreviated, time: .standard) } ?? "?"
+                    var out = [
+                        "Notetaker editor diagnostics (built \(build))",
+                        "macOS \(ProcessInfo.processInfo.operatingSystemVersionString)",
+                        "mode \(livePreview ? "Live" : "Source"), caret \(caret), length \(ns.length)",
+                    ]
+                    for line in lines {
+                        out.append("line @\(line.location)+\(line.length): \(Self.escaped(ns.substring(with: line)))")
+                        textView.textStorage?.enumerateAttribute(.font, in: line) { value, range, _ in
+                            guard let font = value as? NSFont else { return }
+                            let bold = font.fontDescriptor.symbolicTraits.contains(.bold) ? " BOLD" : ""
+                            let run = "@\(range.location)+\(range.length)"
+                            out.append("  font \(run) \(font.fontName) \(font.pointSize)\(bold)")
+                        }
+                    }
+                    func near(_ ranges: [StyledRange]) -> String {
+                        ranges.filter { NSIntersectionRange($0.range, span).length > 0 }
+                            .map { "\($0.kind)@\($0.range.location)+\($0.range.length)" }
+                            .joined(separator: ", ")
+                    }
+                    out.append("parse: \(near(MarkdownStyler.styleRanges(in: textView.string)))")
+                    out.append("kept: \(near(MarkdownHighlighter.parse(textView.string)))")
+                    let folds = headingInfos.filter { NSIntersectionRange($0.range, span).length > 0 }
+                        .map { "h\($0.level)@\($0.range.location)+\($0.range.length)" }
+                    out.append("fold headings: \(folds.joined(separator: ", "))")
+                    out.append(
+                        "right-click: rightMouseDown \(MarkdownTextView.rightMouseDownCalls), "
+                            + "menu(for:) \(MarkdownTextView.menuForEventCalls), "
+                            + "monitor saw \(MarkdownTextView.linkMonitorRightClicks), "
+                            + "link menus shown \(MarkdownTextView.linkMenusShown)"
+                    )
+                    return out.joined(separator: "\n")
+                }
+
+                /// Spaces as ·, tabs as →, line ends as ⏎, anything outside
+                /// printable ASCII as \u{…}.
+                private static func escaped(_ text: String) -> String {
+                    text.unicodeScalars.map { scalar -> String in
+                        switch scalar {
+                        case " ": "·"
+                        case "\t": "→"
+                        case "\n": "⏎"
+                        case "\r": "\\r"
+                        case _ where scalar.value >= 0x21 && scalar.value < 0x7F: String(scalar)
+                        default: "\\u{\(String(scalar.value, radix: 16, uppercase: true))}"
+                        }
+                    }.joined()
+                }
+            #endif
 
             /// The menu a right-click or Control-click gets when it lands on
             /// a link in `textView`: the link items above the standard menu.
