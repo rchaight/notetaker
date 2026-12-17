@@ -51,6 +51,9 @@
             _ type: NSEvent.EventType, on needle: String, in textView: MarkdownTextView,
             window: NSWindow, modifiers: NSEvent.ModifierFlags = []
         ) throws -> NSEvent {
+            if let layout = textView.textLayoutManager {
+                layout.ensureLayout(for: layout.documentRange)
+            }
             let offset = (text as NSString).range(of: needle).location + 2
             let screen = textView.firstRect(forCharacterRange: NSRange(location: offset, length: 1), actualRange: nil)
             let rect = window.convertFromScreen(screen)
