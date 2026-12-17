@@ -1,0 +1,51 @@
+[0/1] Planning build
+Test Suite 'Selected tests' started at 2026-12-17 18:45:43.013.
+Test Suite 'EditorKitPackageTests.xctest' started at 2026-12-17 18:45:43.016.
+Test Suite 'EditorKitPackageTests.xctest' passed at 2026-12-17 18:45:43.016.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.000) seconds
+Test Suite 'Selected tests' passed at 2026-12-17 18:45:43.016.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.003) seconds
+◇ Test run started.
+↳ Testing Library Version: 1902
+↳ Target Platform: arm64e-apple-macos14.0
+◇ Suite OwnerProbeTests started.
+◇ Test variants() started.
+PROBE "- testing\n  - testing\n    - "
+PROBE    raw: heading(level: 2)@14+14"testing\n    - "
+PROBE    kept: 
+PROBE "- testing\n  - testing\n    -"
+PROBE    raw: heading(level: 2)@14+13"testing\n    -"
+PROBE    kept: 
+PROBE "- testing\n  - testing\n    - \n"
+PROBE    raw: heading(level: 2)@14+14"testing\n    - "
+PROBE    kept: 
+PROBE "- testing\n\t- testing\n\t\t- "
+PROBE    raw: heading(level: 2)@13+12"testing\n\t\t- "
+PROBE    kept: 
+PROBE "- testing\n    - testing\n        - "
+PROBE    raw: heading(level: 2)@16+18"testing\n        - "
+PROBE    kept: 
+PROBE "* testing\n  * testing\n    * "
+PROBE    raw: 
+PROBE    kept: 
+PROBE "1. testing\n   - testing\n     - "
+PROBE    raw: heading(level: 2)@16+15"testing\n     - "
+PROBE    kept: 
+PROBE "- [ ] testing\n  - [ ] testing\n    - "
+PROBE    raw: heading(level: 2)@22+14"testing\n    - "
+PROBE    kept: 
+PROBE "testing\n- testing\n  - "
+PROBE    raw: heading(level: 2)@10+12"testing\n  - "
+PROBE    kept: 
+PROBE "# Note\n\n- testing\n  - testing\n    - \n"
+PROBE    raw: heading(level: 1)@0+6"# Note", heading(level: 2)@22+14"testing\n    - "
+PROBE    kept: heading(level: 1)@0+6"# Note"
+PROBE "- testing\n  - testing\n    - \n- next\n"
+PROBE    raw: heading(level: 2)@14+21"testing\n    - \n- next"
+PROBE    kept: 
+PROBE "- a\n  - b\n    - c\n      - "
+PROBE    raw: heading(level: 2)@16+10"c\n      - "
+PROBE    kept: 
+✔ Test variants() passed after 0.012 seconds.
+✔ Suite OwnerProbeTests passed after 0.013 seconds.
+✔ Test run with 1 test in 1 suite passed after 0.013 seconds.

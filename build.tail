@@ -1,0 +1,80 @@
+n/diagnostics/deprecated-declaration>
+[167/170] Compiling EditorKit MarkdownHighlighter.swift
+/Users/runner/work/notetaker/notetaker/Packages/EditorKit/Sources/EditorKit/MarkdownEditor.swift:919:25: warning: parameter of 'textView(_:didCheckTextIn:types:options:results:orthography:wordCount:)' has different optionality than expected by protocol 'NSTextViewDelegate'
+ 917 |             /// (verified in the step-0 probe), so `#Amber1`, `>friday` and
+ 918 |             /// the contents of a code fence stay unmarked.
+ 919 |             public func textView(
+     |                         `- warning: parameter of 'textView(_:didCheckTextIn:types:options:results:orthography:wordCount:)' has different optionality than expected by protocol 'NSTextViewDelegate'
+ 920 |                 _ textView: NSTextView,
+ 921 |                 didCheckTextIn _: NSRange,
+
+AppKit.NSTextViewDelegate.textView:3:28: note: requirement 'textView(_:didCheckTextIn:types:options:results:orthography:wordCount:)' declared here
+1 | protocol NSTextViewDelegate {
+2 | @available(macOS 10.6, *)
+3 |   @MainActor optional func textView(_ view: NSTextView, didCheckTextIn range: NSRange, types checkingTypes: NSTextCheckingTypes, options: [NSSpellChecker.OptionKey : Any] = [:], results: [NSTextCheckingResult], orthography: NSOrthography, wordCount: Int) -> [NSTextCheckingResult]}
+  |                            `- note: requirement 'textView(_:didCheckTextIn:types:options:results:orthography:wordCount:)' declared here
+4 | 
+
+/Users/runner/work/notetaker/notetaker/Packages/EditorKit/Sources/EditorKit/MarkdownEditor.swift:592:52: warning: 'findPboard' was deprecated in macOS 10.13: renamed to 'NSPasteboard.Name.find' [#DeprecatedDeclaration]
+ 590 |                         let visible = textView.enclosingScrollView?.isFindBarVisible ?? false
+ 591 |                         let term = visible
+ 592 |                             ? (NSPasteboard(name: .findPboard).string(forType: .string) ?? "")
+     |                                                    |- warning: 'findPboard' was deprecated in macOS 10.13: renamed to 'NSPasteboard.Name.find' [#DeprecatedDeclaration]
+     |                                                    `- note: use 'NSPasteboard.Name.find' instead
+ 593 |                             : ""
+ 594 |                         if term != lastFindTerm {
+
+[#DeprecatedDeclaration]: <https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration>
+[168/170] Emitting module EditorKit
+/Users/runner/work/notetaker/notetaker/Packages/EditorKit/Sources/EditorKit/MarkdownEditor.swift:919:25: warning: parameter of 'textView(_:didCheckTextIn:types:options:results:orthography:wordCount:)' has different optionality than expected by protocol 'NSTextViewDelegate'
+ 917 |             /// (verified in the step-0 probe), so `#Amber1`, `>friday` and
+ 918 |             /// the contents of a code fence stay unmarked.
+ 919 |             public func textView(
+     |                         `- warning: parameter of 'textView(_:didCheckTextIn:types:options:results:orthography:wordCount:)' has different optionality than expected by protocol 'NSTextViewDelegate'
+ 920 |                 _ textView: NSTextView,
+ 921 |                 didCheckTextIn _: NSRange,
+
+AppKit.NSTextViewDelegate.textView:3:28: note: requirement 'textView(_:didCheckTextIn:types:options:results:orthography:wordCount:)' declared here
+1 | protocol NSTextViewDelegate {
+2 | @available(macOS 10.6, *)
+3 |   @MainActor optional func textView(_ view: NSTextView, didCheckTextIn range: NSRange, types checkingTypes: NSTextCheckingTypes, options: [NSSpellChecker.OptionKey : Any] = [:], results: [NSTextCheckingResult], orthography: NSOrthography, wordCount: Int) -> [NSTextCheckingResult]}
+  |                            `- note: requirement 'textView(_:didCheckTextIn:types:options:results:orthography:wordCount:)' declared here
+4 | 
+[169/179] Compiling EditorKit MarkdownRichTextView.swift
+[170/179] Compiling EditorKit MarkdownTheme.swift
+[171/179] Compiling EditorKit ProofingExclusions.swift
+[172/179] Compiling EditorKit QuoteLayoutFragment.swift
+[173/179] Compiling EditorKit RichPaste.swift
+[174/179] Compiling EditorKit SelectionContext.swift
+[175/179] Compiling EditorKit TableEditing.swift
+[176/179] Compiling EditorKit TableRendering.swift
+[177/179] Compiling EditorKit WikilinkHitTest.swift
+[178/196] Compiling EditorKitTests EditRestyleTests.swift
+[179/196] Compiling EditorKitTests EditorFontPreferencesTests.swift
+[180/196] Compiling EditorKitTests EditorTextScalingTests.swift
+[181/196] Compiling EditorKitTests ExternalSwapUndoTests.swift
+[182/196] Compiling EditorKitTests FenceTypingTests.swift
+[183/196] Compiling EditorKitTests HighlighterTests.swift
+[184/196] Compiling EditorKitTests LinkHitTestTests.swift
+[185/196] Compiling EditorKitTests ListIndentLayoutTests.swift
+[186/196] Emitting module EditorKitTests
+[187/196] Compiling EditorKitTests ListIndentationTests.swift
+[188/196] Compiling EditorKitTests MarkdownEditingTests.swift
+[189/196] Compiling EditorKitTests OwnerProbeTests.swift
+[190/196] Compiling EditorKitTests ProofingEditorTests.swift
+[191/196] Compiling EditorKitTests ProofingTests.swift
+[192/196] Compiling EditorKitTests RevealScopeTests.swift
+[193/196] Compiling EditorKitTests RichPasteTests.swift
+[194/196] Compiling EditorKitTests SelectionContextTests.swift
+[195/203] Compiling EditorKitTests SourceDecorationTests.swift
+[196/203] Compiling EditorKitTests SourceLookTests.swift
+[197/203] Compiling EditorKitTests StableBlockTests.swift
+[198/203] Compiling EditorKitTests StylingTestSupport.swift
+[199/203] Compiling EditorKitTests TableEditingTests.swift
+[200/203] Compiling EditorKitTests TextColumnTests.swift
+[201/203] Compiling EditorKitTests WikilinkHitTestTests.swift
+[202/205] Emitting module EditorKitPackageTests
+[203/205] Compiling EditorKitPackageTests runner.swift
+[203/205] Write Objects.LinkFileList
+[204/205] Linking EditorKitPackageTests
+Build complete! (91.43s)

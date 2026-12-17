@@ -1,0 +1,8 @@
+== live loc=69 index=70 link=raw/Transcriptions/Briefs/Focus time — 2026-12-15 07.00.brief hasHook=true
+ hit: MarkdownTextView < NSClipView < NSScrollView < AppKitPlatformViewHost<PlatformViewRepresentableAdaptor<MarkdownEditor>> < NSHostingView<Host> < NSThemeFrame
+ menu(for:): Open “Focus time — 2026-12-15 07.00.brief” | --- | Look Up “Focus” | Translate “Focus” | --- | Search With Google | --- | Cut
+ ctrl menu(for:): Open “Focus time — 2026-12-15 07.00.brief” | --- | Look Up “Focus” | Translate “Focus” | --- | Search With Google | --- | Cut
+== source loc=69 index=70 link=raw/Transcriptions/Briefs/Focus time — 2026-12-15 07.00.brief hasHook=true
+ hit: MarkdownTextView < NSClipView < NSScrollView < AppKitPlatformViewHost<PlatformViewRepresentableAdaptor<MarkdownEditor>> < NSHostingView<Host> < NSThemeFrame
+ menu(for:): Open “Focus time — 2026-12-15 07.00.brief” | --- | Look Up “Focus” | Translate “Focus” | --- | Search With Google | --- | Cut
+ ctrl menu(for:): Open “Focus time — 2026-12-15 07.00.brief” | --- | Look Up “Focus” | Translate “Focus” | --- | Search With Google | --- | Cut

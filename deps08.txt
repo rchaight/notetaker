@@ -1,0 +1,3 @@
+├── markdownkit</Users/runner/work/notetaker/notetaker/Packages/MarkdownKit@unspecified>(traits: default)
+│   └── swift-markdown<https://github.com/swiftlang/swift-markdown.git@0.8.0>(traits: default)
+│       └── swift-cmark<https://github.com/swiftlang/swift-cmark.git@0.8.0>(traits: default)

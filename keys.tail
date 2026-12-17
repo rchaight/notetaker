@@ -1,0 +1,70 @@
+Test Suite 'Selected tests' started at 2026-12-17 18:45:44.016.
+Test Suite 'EditorKitPackageTests.xctest' started at 2026-12-17 18:45:44.017.
+Test Suite 'EditorKitPackageTests.xctest' passed at 2026-12-17 18:45:44.017.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.000) seconds
+Test Suite 'Selected tests' passed at 2026-12-17 18:45:44.017.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.001) seconds
+◇ Test run started.
+↳ Testing Library Version: 1902
+↳ Target Platform: arm64e-apple-macos14.0
+◇ Suite OwnerProbeTests started.
+◇ Test keys() started.
+PROBE == source
+PROBE  - : first ? second ? text="- "
+PROBE     raw: heading(level: 1)@0+9"# Meeting"
+PROBE     kept: heading(level: 1)@0+9"# Meeting"
+PROBE  testing: first n13 second n13 text="- testing"
+PROBE     raw: heading(level: 1)@0+9"# Meeting"
+PROBE     kept: heading(level: 1)@0+9"# Meeting"
+PROBE  RET: first n13 second n13 text="- testing\n- "
+PROBE     raw: heading(level: 1)@0+9"# Meeting"
+PROBE     kept: heading(level: 1)@0+9"# Meeting"
+PROBE  TAB: first n13 second n13 text="- testing\n  - "
+PROBE     raw: heading(level: 1)@0+9"# Meeting", heading(level: 2)@13+12"testing\n  - "
+PROBE     kept: heading(level: 1)@0+9"# Meeting"
+PROBE  testing: first n13 second n13 text="- testing\n  - testing"
+PROBE     raw: heading(level: 1)@0+9"# Meeting"
+PROBE     kept: heading(level: 1)@0+9"# Meeting"
+PROBE  RET: first n13 second n13 text="- testing\n  - testing\n  - "
+PROBE     raw: heading(level: 1)@0+9"# Meeting"
+PROBE     kept: heading(level: 1)@0+9"# Meeting"
+PROBE  TAB: first n13 second n13 text="- testing\n  - testing\n    - "
+PROBE     raw: heading(level: 1)@0+9"# Meeting", heading(level: 2)@25+14"testing\n    - "
+PROBE     kept: heading(level: 1)@0+9"# Meeting"
+PROBE  x: first n13 second n13 text="- testing\n  - testing\n    - x"
+PROBE     raw: heading(level: 1)@0+9"# Meeting"
+PROBE     kept: heading(level: 1)@0+9"# Meeting"
+PROBE  BACK: first n13 second n13 text="- testing\n  - testing\n    - "
+PROBE     raw: heading(level: 1)@0+9"# Meeting", heading(level: 2)@25+14"testing\n    - "
+PROBE     kept: heading(level: 1)@0+9"# Meeting"
+PROBE == live
+PROBE  - : first ? second ? text="- "
+PROBE     raw: heading(level: 1)@0+9"# Meeting"
+PROBE     kept: heading(level: 1)@0+9"# Meeting"
+PROBE  testing: first n13 second n13 text="- testing"
+PROBE     raw: heading(level: 1)@0+9"# Meeting"
+PROBE     kept: heading(level: 1)@0+9"# Meeting"
+PROBE  RET: first n13 second n13 text="- testing\n- "
+PROBE     raw: heading(level: 1)@0+9"# Meeting"
+PROBE     kept: heading(level: 1)@0+9"# Meeting"
+PROBE  TAB: first n13 second n13 text="- testing\n  - "
+PROBE     raw: heading(level: 1)@0+9"# Meeting", heading(level: 2)@13+12"testing\n  - "
+PROBE     kept: heading(level: 1)@0+9"# Meeting"
+PROBE  testing: first n13 second n13 text="- testing\n  - testing"
+PROBE     raw: heading(level: 1)@0+9"# Meeting"
+PROBE     kept: heading(level: 1)@0+9"# Meeting"
+PROBE  RET: first n13 second n13 text="- testing\n  - testing\n  - "
+PROBE     raw: heading(level: 1)@0+9"# Meeting"
+PROBE     kept: heading(level: 1)@0+9"# Meeting"
+PROBE  TAB: first n13 second n13 text="- testing\n  - testing\n    - "
+PROBE     raw: heading(level: 1)@0+9"# Meeting", heading(level: 2)@25+14"testing\n    - "
+PROBE     kept: heading(level: 1)@0+9"# Meeting"
+PROBE  x: first n13 second n13 text="- testing\n  - testing\n    - x"
+PROBE     raw: heading(level: 1)@0+9"# Meeting"
+PROBE     kept: heading(level: 1)@0+9"# Meeting"
+PROBE  BACK: first n13 second n13 text="- testing\n  - testing\n    - "
+PROBE     raw: heading(level: 1)@0+9"# Meeting", heading(level: 2)@25+14"testing\n    - "
+PROBE     kept: heading(level: 1)@0+9"# Meeting"
+✔ Test keys() passed after 9.428 seconds.
+✔ Suite OwnerProbeTests passed after 9.428 seconds.
+✔ Test run with 1 test in 1 suite passed after 9.429 seconds.

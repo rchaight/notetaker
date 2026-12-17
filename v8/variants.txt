@@ -1,0 +1,36 @@
+"- testing\n  - testing\n    - "
+   raw: heading(level: 2)@14+14"testing\n    - "
+   kept: 
+"- testing\n  - testing\n    -"
+   raw: heading(level: 2)@14+13"testing\n    -"
+   kept: 
+"- testing\n  - testing\n    - \n"
+   raw: heading(level: 2)@14+14"testing\n    - "
+   kept: 
+"- testing\n\t- testing\n\t\t- "
+   raw: heading(level: 2)@13+12"testing\n\t\t- "
+   kept: 
+"- testing\n    - testing\n        - "
+   raw: heading(level: 2)@16+18"testing\n        - "
+   kept: 
+"* testing\n  * testing\n    * "
+   raw: 
+   kept: 
+"1. testing\n   - testing\n     - "
+   raw: heading(level: 2)@16+15"testing\n     - "
+   kept: 
+"- [ ] testing\n  - [ ] testing\n    - "
+   raw: heading(level: 2)@22+14"testing\n    - "
+   kept: 
+"testing\n- testing\n  - "
+   raw: heading(level: 2)@10+12"testing\n  - "
+   kept: 
+"# Note\n\n- testing\n  - testing\n    - \n"
+   raw: heading(level: 1)@0+6"# Note", heading(level: 2)@22+14"testing\n    - "
+   kept: heading(level: 1)@0+6"# Note"
+"- testing\n  - testing\n    - \n- next\n"
+   raw: heading(level: 2)@14+21"testing\n    - \n- next"
+   kept: 
+"- a\n  - b\n    - c\n      - "
+   raw: heading(level: 2)@16+10"c\n      - "
+   kept: 
