@@ -1,0 +1,89 @@
+=aragraph line that ends here.\n model-synced=true
+PROBE  *: n13 tail=ragraph line that ends here.\n* model-synced=true
+PROBE   : n13 tail=agraph line that ends here.\n*  model-synced=true
+PROBE  a: n13 tail=graph line that ends here.\n* a model-synced=true
+PROBE == after-heading live short start n13 parse-headings=2
+PROBE  RET: n13 tail=A plain line under a heading.\n model-synced=true
+PROBE  -: n13 tail= plain line under a heading.\n- model-synced=true
+PROBE   : n13 tail=plain line under a heading.\n-  model-synced=true
+PROBE  a: n13 tail=lain line under a heading.\n- a model-synced=true
+PROBE == nested source short start n13 parse-headings=1
+PROBE  RET: n13 tail=of Nursing/Dallas nursing. \n-  model-synced=true
+PROBE  TAB: n13 tail= Nursing/Dallas nursing. \n  -  model-synced=true
+PROBE  x: n13 tail=Nursing/Dallas nursing. \n  - x model-synced=true
+PROBE  BACK: n13 tail= Nursing/Dallas nursing. \n  -  model-synced=true
+PROBE  BACK: n13 tail=f Nursing/Dallas nursing. \n  - model-synced=true
+PROBE == nested-typed source short start n13 parse-headings=1
+PROBE  RET: n13 tail=of Nursing/Dallas nursing. \n-  model-synced=true
+PROBE   : n13 tail=f Nursing/Dallas nursing. \n-   model-synced=true
+PROBE   : n13 tail= Nursing/Dallas nursing. \n-    model-synced=true
+PROBE  x: n13 tail=Nursing/Dallas nursing. \n-   x model-synced=true
+PROBE == newlist source short start n13 parse-headings=1
+PROBE  RET: n13 tail=aragraph line that ends here.\n model-synced=true
+PROBE  -: n13 tail=ragraph line that ends here.\n- model-synced=true
+PROBE   : n13 tail=agraph line that ends here.\n-  model-synced=true
+PROBE  a: n13 tail=graph line that ends here.\n- a model-synced=true
+PROBE == newlist-star source short start n13 parse-headings=1
+PROBE  RET: n13 tail=aragraph line that ends here.\n model-synced=true
+PROBE  *: n13 tail=ragraph line that ends here.\n* model-synced=true
+PROBE   : n13 tail=agraph line that ends here.\n*  model-synced=true
+PROBE  a: n13 tail=graph line that ends here.\n* a model-synced=true
+PROBE == after-heading source short start n13 parse-headings=2
+PROBE  RET: n13 tail=A plain line under a heading.\n model-synced=true
+PROBE  -: n13 tail= plain line under a heading.\n- model-synced=true
+PROBE   : n13 tail=plain line under a heading.\n-  model-synced=true
+PROBE  a: n13 tail=lain line under a heading.\n- a model-synced=true
+PROBE == nested live long start n13 parse-headings=1
+PROBE  RET: n13 tail=of Nursing/Dallas nursing. \n-  model-synced=true
+PROBE  TAB: n13 tail= Nursing/Dallas nursing. \n  -  model-synced=true
+PROBE  x: n13 tail=Nursing/Dallas nursing. \n  - x model-synced=true
+PROBE  BACK: n13 tail= Nursing/Dallas nursing. \n  -  model-synced=true
+PROBE  BACK: n13 tail=f Nursing/Dallas nursing. \n  - model-synced=true
+PROBE == nested-typed live long start n13 parse-headings=1
+PROBE  RET: n13 tail=of Nursing/Dallas nursing. \n-  model-synced=true
+PROBE   : n13 tail=f Nursing/Dallas nursing. \n-   model-synced=true
+PROBE   : n13 tail= Nursing/Dallas nursing. \n-    model-synced=true
+PROBE  x: n13 tail=Nursing/Dallas nursing. \n-   x model-synced=true
+PROBE == newlist live long start n13 parse-headings=1
+PROBE  RET: n13 tail=aragraph line that ends here.\n model-synced=true
+PROBE  -: n13 tail=ragraph line that ends here.\n- model-synced=true
+PROBE   : n13 tail=agraph line that ends here.\n-  model-synced=true
+PROBE  a: n13 tail=graph line that ends here.\n- a model-synced=true
+PROBE == newlist-star live long start n13 parse-headings=1
+PROBE  RET: n13 tail=aragraph line that ends here.\n model-synced=true
+PROBE  *: n13 tail=ragraph line that ends here.\n* model-synced=true
+PROBE   : n13 tail=agraph line that ends here.\n*  model-synced=true
+PROBE  a: n13 tail=graph line that ends here.\n* a model-synced=true
+PROBE == after-heading live long start n13 parse-headings=2
+PROBE  RET: n13 tail=A plain line under a heading.\n model-synced=true
+PROBE  -: n13 tail= plain line under a heading.\n- model-synced=true
+PROBE   : n13 tail=plain line under a heading.\n-  model-synced=true
+PROBE  a: n13 tail=lain line under a heading.\n- a model-synced=true
+PROBE == nested source long start n13 parse-headings=1
+PROBE  RET: n13 tail=of Nursing/Dallas nursing. \n-  model-synced=true
+PROBE  TAB: n13 tail= Nursing/Dallas nursing. \n  -  model-synced=true
+PROBE  x: n13 tail=Nursing/Dallas nursing. \n  - x model-synced=true
+PROBE  BACK: n13 tail= Nursing/Dallas nursing. \n  -  model-synced=true
+PROBE  BACK: n13 tail=f Nursing/Dallas nursing. \n  - model-synced=true
+PROBE == nested-typed source long start n13 parse-headings=1
+PROBE  RET: n13 tail=of Nursing/Dallas nursing. \n-  model-synced=true
+PROBE   : n13 tail=f Nursing/Dallas nursing. \n-   model-synced=true
+PROBE   : n13 tail= Nursing/Dallas nursing. \n-    model-synced=true
+PROBE  x: n13 tail=Nursing/Dallas nursing. \n-   x model-synced=true
+PROBE == newlist source long start n13 parse-headings=1
+PROBE  RET: n13 tail=aragraph line that ends here.\n model-synced=true
+PROBE  -: n13 tail=ragraph line that ends here.\n- model-synced=true
+PROBE   : n13 tail=agraph line that ends here.\n-  model-synced=true
+PROBE  a: n13 tail=graph line that ends here.\n- a model-synced=true
+PROBE == newlist-star source long start n13 parse-headings=1
+PROBE  RET: n13 tail=aragraph line that ends here.\n model-synced=true
+PROBE  *: n13 tail=ragraph line that ends here.\n* model-synced=true
+PROBE   : n13 tail=agraph line that ends here.\n*  model-synced=true
+PROBE  a: n13 tail=graph line that ends here.\n* a model-synced=true
+PROBE == after-heading source long start n13 parse-headings=2
+PROBE  RET: n13 tail=A plain line under a heading.\n model-synced=true
+PROBE  -: n13 tail= plain line under a heading.\n- model-synced=true
+PROBE   : n13 tail=plain line under a heading.\n-  model-synced=true
+PROBE  a: n13 tail=lain line under a heading.\n- a model-synced=true
+✔ Suite OwnerProbeTests passed after 107.428 seconds.
+✔ Test run with 1 test in 1 suite passed after 107.428 seconds.

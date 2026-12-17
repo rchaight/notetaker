@@ -1,0 +1,104 @@
+== nested live short start n13 parse-headings=1
+ RET: n13 tail=of Nursing/Dallas nursing. \n-  model-synced=true
+ TAB: n13 tail= Nursing/Dallas nursing. \n  -  model-synced=true
+ x: n13 tail=Nursing/Dallas nursing. \n  - x model-synced=true
+ BACK: n13 tail= Nursing/Dallas nursing. \n  -  model-synced=true
+ BACK: n13 tail=f Nursing/Dallas nursing. \n  - model-synced=true
+== nested-typed live short start n13 parse-headings=1
+ RET: n13 tail=of Nursing/Dallas nursing. \n-  model-synced=true
+  : n13 tail=f Nursing/Dallas nursing. \n-   model-synced=true
+  : n13 tail= Nursing/Dallas nursing. \n-    model-synced=true
+ x: n13 tail=Nursing/Dallas nursing. \n-   x model-synced=true
+== newlist live short start n13 parse-headings=1
+ RET: n13 tail=aragraph line that ends here.\n model-synced=true
+ -: n13 tail=ragraph line that ends here.\n- model-synced=true
+  : n13 tail=agraph line that ends here.\n-  model-synced=true
+ a: n13 tail=graph line that ends here.\n- a model-synced=true
+== newlist-star live short start n13 parse-headings=1
+ RET: n13 tail=aragraph line that ends here.\n model-synced=true
+ *: n13 tail=ragraph line that ends here.\n* model-synced=true
+  : n13 tail=agraph line that ends here.\n*  model-synced=true
+ a: n13 tail=graph line that ends here.\n* a model-synced=true
+== after-heading live short start n13 parse-headings=2
+ RET: n13 tail=A plain line under a heading.\n model-synced=true
+ -: n13 tail= plain line under a heading.\n- model-synced=true
+  : n13 tail=plain line under a heading.\n-  model-synced=true
+ a: n13 tail=lain line under a heading.\n- a model-synced=true
+== nested source short start n13 parse-headings=1
+ RET: n13 tail=of Nursing/Dallas nursing. \n-  model-synced=true
+ TAB: n13 tail= Nursing/Dallas nursing. \n  -  model-synced=true
+ x: n13 tail=Nursing/Dallas nursing. \n  - x model-synced=true
+ BACK: n13 tail= Nursing/Dallas nursing. \n  -  model-synced=true
+ BACK: n13 tail=f Nursing/Dallas nursing. \n  - model-synced=true
+== nested-typed source short start n13 parse-headings=1
+ RET: n13 tail=of Nursing/Dallas nursing. \n-  model-synced=true
+  : n13 tail=f Nursing/Dallas nursing. \n-   model-synced=true
+  : n13 tail= Nursing/Dallas nursing. \n-    model-synced=true
+ x: n13 tail=Nursing/Dallas nursing. \n-   x model-synced=true
+== newlist source short start n13 parse-headings=1
+ RET: n13 tail=aragraph line that ends here.\n model-synced=true
+ -: n13 tail=ragraph line that ends here.\n- model-synced=true
+  : n13 tail=agraph line that ends here.\n-  model-synced=true
+ a: n13 tail=graph line that ends here.\n- a model-synced=true
+== newlist-star source short start n13 parse-headings=1
+ RET: n13 tail=aragraph line that ends here.\n model-synced=true
+ *: n13 tail=ragraph line that ends here.\n* model-synced=true
+  : n13 tail=agraph line that ends here.\n*  model-synced=true
+ a: n13 tail=graph line that ends here.\n* a model-synced=true
+== after-heading source short start n13 parse-headings=2
+ RET: n13 tail=A plain line under a heading.\n model-synced=true
+ -: n13 tail= plain line under a heading.\n- model-synced=true
+  : n13 tail=plain line under a heading.\n-  model-synced=true
+ a: n13 tail=lain line under a heading.\n- a model-synced=true
+== nested live long start n13 parse-headings=1
+ RET: n13 tail=of Nursing/Dallas nursing. \n-  model-synced=true
+ TAB: n13 tail= Nursing/Dallas nursing. \n  -  model-synced=true
+ x: n13 tail=Nursing/Dallas nursing. \n  - x model-synced=true
+ BACK: n13 tail= Nursing/Dallas nursing. \n  -  model-synced=true
+ BACK: n13 tail=f Nursing/Dallas nursing. \n  - model-synced=true
+== nested-typed live long start n13 parse-headings=1
+ RET: n13 tail=of Nursing/Dallas nursing. \n-  model-synced=true
+  : n13 tail=f Nursing/Dallas nursing. \n-   model-synced=true
+  : n13 tail= Nursing/Dallas nursing. \n-    model-synced=true
+ x: n13 tail=Nursing/Dallas nursing. \n-   x model-synced=true
+== newlist live long start n13 parse-headings=1
+ RET: n13 tail=aragraph line that ends here.\n model-synced=true
+ -: n13 tail=ragraph line that ends here.\n- model-synced=true
+  : n13 tail=agraph line that ends here.\n-  model-synced=true
+ a: n13 tail=graph line that ends here.\n- a model-synced=true
+== newlist-star live long start n13 parse-headings=1
+ RET: n13 tail=aragraph line that ends here.\n model-synced=true
+ *: n13 tail=ragraph line that ends here.\n* model-synced=true
+  : n13 tail=agraph line that ends here.\n*  model-synced=true
+ a: n13 tail=graph line that ends here.\n* a model-synced=true
+== after-heading live long start n13 parse-headings=2
+ RET: n13 tail=A plain line under a heading.\n model-synced=true
+ -: n13 tail= plain line under a heading.\n- model-synced=true
+  : n13 tail=plain line under a heading.\n-  model-synced=true
+ a: n13 tail=lain line under a heading.\n- a model-synced=true
+== nested source long start n13 parse-headings=1
+ RET: n13 tail=of Nursing/Dallas nursing. \n-  model-synced=true
+ TAB: n13 tail= Nursing/Dallas nursing. \n  -  model-synced=true
+ x: n13 tail=Nursing/Dallas nursing. \n  - x model-synced=true
+ BACK: n13 tail= Nursing/Dallas nursing. \n  -  model-synced=true
+ BACK: n13 tail=f Nursing/Dallas nursing. \n  - model-synced=true
+== nested-typed source long start n13 parse-headings=1
+ RET: n13 tail=of Nursing/Dallas nursing. \n-  model-synced=true
+  : n13 tail=f Nursing/Dallas nursing. \n-   model-synced=true
+  : n13 tail= Nursing/Dallas nursing. \n-    model-synced=true
+ x: n13 tail=Nursing/Dallas nursing. \n-   x model-synced=true
+== newlist source long start n13 parse-headings=1
+ RET: n13 tail=aragraph line that ends here.\n model-synced=true
+ -: n13 tail=ragraph line that ends here.\n- model-synced=true
+  : n13 tail=agraph line that ends here.\n-  model-synced=true
+ a: n13 tail=graph line that ends here.\n- a model-synced=true
+== newlist-star source long start n13 parse-headings=1
+ RET: n13 tail=aragraph line that ends here.\n model-synced=true
+ *: n13 tail=ragraph line that ends here.\n* model-synced=true
+  : n13 tail=agraph line that ends here.\n*  model-synced=true
+ a: n13 tail=graph line that ends here.\n* a model-synced=true
+== after-heading source long start n13 parse-headings=2
+ RET: n13 tail=A plain line under a heading.\n model-synced=true
+ -: n13 tail= plain line under a heading.\n- model-synced=true
+  : n13 tail=plain line under a heading.\n-  model-synced=true
+ a: n13 tail=lain line under a heading.\n- a model-synced=true

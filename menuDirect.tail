@@ -1,0 +1,22 @@
+Test Suite 'Selected tests' started at 2026-12-17 18:37:33.627.
+Test Suite 'EditorKitPackageTests.xctest' started at 2026-12-17 18:37:33.629.
+Test Suite 'EditorKitPackageTests.xctest' passed at 2026-12-17 18:37:33.629.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.000) seconds
+Test Suite 'Selected tests' passed at 2026-12-17 18:37:33.629.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.002) seconds
+◇ Test run started.
+↳ Testing Library Version: 1902
+↳ Target Platform: arm64e-apple-macos14.0
+◇ Suite OwnerProbeTests started.
+◇ Test menuDirect() started.
+PROBE == live loc=69 index=70 link=raw/Transcriptions/Briefs/Focus time — 2026-12-15 07.00.brief hasHook=true
+PROBE  hit: MarkdownTextView < NSClipView < NSScrollView < AppKitPlatformViewHost<PlatformViewRepresentableAdaptor<MarkdownEditor>> < NSHostingView<Host> < NSThemeFrame
+PROBE  menu(for:): Open “Focus time — 2026-12-15 07.00.brief” | --- | Look Up “Focus” | Translate “Focus” | --- | Search With Google | --- | Cut
+PROBE  ctrl menu(for:): Open “Focus time — 2026-12-15 07.00.brief” | --- | Look Up “Focus” | Translate “Focus” | --- | Search With Google | --- | Cut
+PROBE == source loc=69 index=70 link=raw/Transcriptions/Briefs/Focus time — 2026-12-15 07.00.brief hasHook=true
+PROBE  hit: MarkdownTextView < NSClipView < NSScrollView < AppKitPlatformViewHost<PlatformViewRepresentableAdaptor<MarkdownEditor>> < NSHostingView<Host> < NSThemeFrame
+PROBE  menu(for:): Open “Focus time — 2026-12-15 07.00.brief” | --- | Look Up “Focus” | Translate “Focus” | --- | Search With Google | --- | Cut
+PROBE  ctrl menu(for:): Open “Focus time — 2026-12-15 07.00.brief” | --- | Look Up “Focus” | Translate “Focus” | --- | Search With Google | --- | Cut
+✔ Test menuDirect() passed after 1.869 seconds.
+✔ Suite OwnerProbeTests passed after 1.869 seconds.
+✔ Test run with 1 test in 1 suite passed after 1.869 seconds.
