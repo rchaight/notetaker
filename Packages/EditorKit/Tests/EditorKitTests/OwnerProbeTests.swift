@@ -207,9 +207,10 @@
                 MainActor.assumeIsolated {
                     guard let menu else { return }
                     box.items.append(menu.items.prefix(6).map { $0.isSeparatorItem ? "---" : $0.title }.joined(separator: " | "))
-                    RunLoop.main.perform(inModes: [.eventTracking, .default, .common]) {
-                        MainActor.assumeIsolated { menu.cancelTrackingWithoutAnimation() }
-                    }
+                    menu.perform(
+                        #selector(NSMenu.cancelTrackingWithoutAnimation), with: nil, afterDelay: 0.05,
+                        inModes: [.eventTracking, .default, .modalPanel]
+                    )
                 }
             }
             defer { NotificationCenter.default.removeObserver(token) }
